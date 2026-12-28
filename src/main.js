@@ -23,6 +23,7 @@ import { Vehicle } from './physics.js';
 import { bumpCars, crumple, poseV } from './drivers.js';
 import { Solids } from './solids.js';
 import { Debris } from './debris.js';
+import { Cull } from './cull.js';
 import { env } from './ai.js';
 import { drawMap, flash, hud } from './hud.js';
 import { demoDone, ghostUpdate, modeUpdate } from './modes.js';
@@ -56,7 +57,7 @@ export async function init() {
   game.snow = new Snowfall(game.scene, game.q.snow); game.spray = new Spray(game.scene, game.T.puff, game.qk === 'low' ? 220 : 420); game.tracks = new Tracks(game.scene); game.post = new Post(game.R, game.q);
   G.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: game.T.blob, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 12); G.blob.frustumCulled = false; G.blob.renderOrder = 54; G.blob.count = 0; game.scene.add(G.blob);
   G.gates = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.13, 3.4, 8).translate(0, 1.7, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.5, 0.15) }), 120); G.gates.count = 0; G.gates.frustumCulled = false; game.scene.add(G.gates);
-  G.arch = arch(); G.arch.visible = false; game.scene.add(G.arch); G.brk = new Breaks(game.scene, game.world, G.city, G.props, G.gates, { spray: game.spray, sound, eye: () => game.cam.position }); G.solids = new Solids(game.scene, game.world, G.props.parked); G.debris = new Debris(game.scene); const br = G.brk.reset.bind(G.brk); G.brk.reset = () => { br(); G.solids.reset(); G.debris.clear(); };
+  G.arch = arch(); G.arch.visible = false; game.scene.add(G.arch); G.brk = new Breaks(game.scene, game.world, G.city, G.props, G.gates, { spray: game.spray, sound, eye: () => game.cam.position }); G.solids = new Solids(game.scene, game.world, G.props.parked); G.debris = new Debris(game.scene); G.cull = new Cull(game.scene.children, 95, game.q.see); const br = G.brk.reset.bind(G.brk); G.brk.reset = () => { br(); G.solids.reset(); G.debris.clear(); };
   game.demo = new Demolition({ scene: game.scene, T: game.T, U, CARS, COLORS, makeCar, Vehicle, poseV, crumple, sound, flash, shake: (v) => { game.shake = Math.max(game.shake, v); }, snap: () => { G.snapCam = true; game.tracks.clear(); }, done: demoDone });
   await step('Opening the garage', 0.86); game.garage = new Garage(game.R, game.scene, game.T, ORDER, (i) => makeCar(CARS[i], CARS[i].color, { fancy: game.q.fancy }));
   game.carI = clamp(store.car | 0, 0, CARS.length - 1); game.colI = store.color ?? -1; game.time = TIMES[store.time] ? store.time : 'dawn';
@@ -114,7 +115,7 @@ export function frame(now, warm) {
   game.sun.target.position.set(0, 0, 0).addScaledVector(right, a).addScaledVector(up, b).addScaledVector(tmp2, c); game.sun.position.copy(game.sun.target.position).addScaledVector(tmp2, 220); game.R.shadowMap.needsUpdate = !!fx.shadows;
   game.sky.dome.material.uniforms.time.value = game.clock; game.snow.m.uniforms.c.value.copy(game.cam.position); game.snow.o.visible = game.spray.o.visible = !!fx.particles && !game.world.garage;
   game.R.info.reset(); game.scene.updateMatrixWorld(); game.cam.updateMatrixWorld(); game.cam.matrixWorldInverse.copy(game.cam.matrixWorld).invert();
-  game.lakes.render(game.cam, [game.snow.o, game.spray.o, game.tracks.o, G.blob]); game.R.setRenderTarget(game.post.main); game.R.clear(); game.R.render(game.scene, game.cam);
+  if (open) G.cull.update(game.cam); game.lakes.render(game.cam, [game.snow.o, game.spray.o, game.tracks.o, G.blob]); game.R.setRenderTarget(game.post.main); game.R.clear(); game.R.render(game.scene, game.cam);
   if (game.camMode !== 2 || menu) { if (dynAt.distanceToSquared(game.car.root.position) > 900) G.dyn.full = true; dynAt.copy(game.car.root.position); G.dyn.update(p.x, p.y + 0.8, p.z, [game.car.root, game.snow.o, game.spray.o, game.tracks.o, G.blob], [...game.forest.meshes.flat()]); }
   const lp = game.spot.position, ld = tmp.copy(game.spot.target.position).sub(lp).normalize(); game.post.render(game.cam, game.sun, G.look || TIMES[game.time], { sunD: G.sunD, time: game.clock, dt: real, lp, ld, lampI: G.lamp * 0.5, speed: menu ? 0 : clamp(p.speed / 90) });
   sound.update(p, ctl.throttle, game.state === 'drive' || game.state === 'count'); if (!menu) hud(dt);

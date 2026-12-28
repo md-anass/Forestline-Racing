@@ -136,5 +136,5 @@ export function props(scene, world, T, G) {
     let dx = r.a[(i + 1) * 2] - r.a[i * 2], dz = r.a[(i + 1) * 2 + 1] - r.a[i * 2 + 1]; const l = Math.hypot(dx, dz), x = r.a[i * 2] + (dz / l) * 7.4 * s, z = r.a[i * 2 + 1] - (dx / l) * 7.4 * s;
     if (world.roadAt(x, z).d < 7) continue; pts.push([x, r.h[i] - 0.25, z]);
   }
-  const p = new THREE.InstancedMesh(pole, mb, pts.length); pts.forEach((c, i) => p.setMatrixAt(i, m.makeTranslation(...c))); p.frustumCulled = false; p.castShadow = false; scene.add(p);
+  const p = new THREE.InstancedMesh(pole, mb, pts.length); pts.forEach((c, i) => p.setMatrixAt(i, m.makeTranslation(...c))); p.userData.fixed = true; p.castShadow = false; scene.add(p);
 }

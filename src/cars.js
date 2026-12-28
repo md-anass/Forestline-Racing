@@ -79,8 +79,8 @@ function buildCar(c, lv) {
   const scz = wz[1] + ar + 0.36, scoopAt = (z, sy) => { if (!c.scoop) return 0; const u = (z - scz) / 0.33, v = (sy - 0.52 - u * 0.1) / 0.2; return clamp((1 - u * u - v * v) * 1.7) * (0.35 + 0.65 * smooth(1, -0.8, u)); };
   const X = (z, sx, sy) => { const a = Math.abs(sx), mid = 1 - flare(z), low = 1 - smooth(0.72, 0.86, sy); let k = 1 - 0.075 * mid * G2(sy, 0.4, 0.17) * low + 0.013 * G2(sy, 0.7, 0.045); for (const w of wz) { const d = Math.abs(z - w); k += 0.016 * G2(d, ar + 0.02, 0.05) * (1 - smooth(0.3, 0.7, sy)); } return sx * width(z) * (a > 0.8 ? k : 1) - sg(sx) * 0.12 * scoopAt(z, sy) * (a > 0.85 ? 1 : 0); };
   const Y = (z, sx, sy) => { const a = Math.abs(sx), yb = bottom(z), nose = smooth(hl - 0.05, hl - 0.5, z) * smooth(c.cabin[0] - 0.1, c.cabin[0] + 0.25, z), yt = deck(z) + c.crest * flare(z) * G2(a, 0.82, 0.2) + nose * (0.014 * G2(a, 0.46, 0.05) - 0.012 * G2(a, 0.3, 0.12)); return lerp(Math.min(yb, yt - 0.06), yt, sy); };
-  const NZ = [38, 100, 200][lv], NA = [12, 26, 52][lv], zs = []; for (let i = 0; i <= NZ; i++) zs.push(lerp(hl, -hl, i / NZ)); for (const w of wz) for (let i = 0; i <= NA; i++) zs.push(w + ar * Math.cos((i / NA) * Math.PI) * 1.0001); for (let i = 1; i < NZ / 12; i++) for (const e of [1, -1]) zs.push(e * (hl - 0.17 * Math.pow(i / (NZ / 12), 2))); zs.sort((a, b) => b - a);
-  const S = [], sub = [1, 2, 5][lv]; for (let i = 0; i < S0.length - 1; i++) { const a = S0[Math.max(0, i - 1)], b = S0[i], d = S0[i + 1], e = S0[Math.min(S0.length - 1, i + 2)]; for (let k = 0; k < sub; k++) { const t = k / sub, f = (j) => b[j] + 0.5 * t * (d[j] - a[j] + t * (2 * a[j] - 5 * b[j] + 4 * d[j] - e[j] + t * (3 * (b[j] - d[j]) + e[j] - a[j]))); S.push([Math.max(0, f(0)), f(1)]); } }
+  const NZ = [38, 100, 150][lv], NA = [12, 26, 40][lv], zs = []; for (let i = 0; i <= NZ; i++) zs.push(lerp(hl, -hl, i / NZ)); for (const w of wz) for (let i = 0; i <= NA; i++) zs.push(w + ar * Math.cos((i / NA) * Math.PI) * 1.0001); for (let i = 1; i < NZ / 12; i++) for (const e of [1, -1]) zs.push(e * (hl - 0.17 * Math.pow(i / (NZ / 12), 2))); zs.sort((a, b) => b - a);
+  const S = [], sub = [1, 2, 4][lv]; for (let i = 0; i < S0.length - 1; i++) { const a = S0[Math.max(0, i - 1)], b = S0[i], d = S0[i + 1], e = S0[Math.min(S0.length - 1, i + 2)]; for (let k = 0; k < sub; k++) { const t = k / sub, f = (j) => b[j] + 0.5 * t * (d[j] - a[j] + t * (2 * a[j] - 5 * b[j] + 4 * d[j] - e[j] + t * (3 * (b[j] - d[j]) + e[j] - a[j]))); S.push([Math.max(0, f(0)), f(1)]); } }
   const sec = [...S, [0, 1.032], ...S.slice().reverse().map(([x, y]) => [-x, y])], nj = sec.length;
   const split = (y) => c.cabin[2] + 0.1 + 0.5 * Math.pow(Math.abs((y - 0.62) / 0.5), 2.2); // two-tone boundary behind the doors
   const body = grid(zs.length, nj, (i, j) => { const z = zs[i], [sx, sy] = sec[j], y = Y(z, sx, sy); return [X(z, sx, sy), y, z, (z + hl) / c.L, clamp((y - 0.1) / 1.1)]; }, (i, j) => {
@@ -96,7 +96,7 @@ function buildCar(c, lv) {
   for (const e of [1, -1]) strip(e < 0 && c.cline ? 'accent' : 'paint', hi ? 20 : 8, hi ? 44 : 18, (v, u) => end(e, u * 2 - 1, v, 0));
   // ---- cabin
   const [c0, c1, c2, c3] = c.cabin, roof = curve([[c0, deck(c0) - 0.02], [lerp(c0, c1, 0.5), lerp(deck(c0), c.H, 0.63)], [c1, c.H - 0.03], [lerp(c1, c2, 0.5), c.H], [c2, c.H - 0.035], [lerp(c2, c3, 0.5), lerp(deck(c3), c.H, c.sedan ? 0.58 : 0.62)], [c3, deck(c3) - 0.02]]);
-  const NC = [34, 76, 150][lv], cz = []; for (let i = 0; i <= NC; i++) cz.push(lerp(c0, c3, i / NC));
+  const NC = [34, 76, 120][lv], cz = []; for (let i = 0; i <= NC; i++) cz.push(lerp(c0, c3, i / NC));
   const K0 = [[0, 0], [0, 0.12], [0, 0.4], [0, 0.7], [0, 0.86], [0.03, 0.945], [0.08, 0.98], [0.15, 0.997]], topx = hi ? [0.85, 0.68, 0.5, 0.3, 0.1, -0.1, -0.3, -0.5, -0.68, -0.85] : [0.75, 0.5, 0.2, -0.2, -0.5, -0.75], cols = K0.length * 2 + topx.length, belt = lerp(deck(c0), deck(c3), 0.5) - 0.02, pil = lerp(c1, c2, c.sedan ? 0.62 : 0.95);
   const cabW = (y) => { const t = clamp((y - belt) / (c.H - belt)); return lerp(hw * 0.865, hw * c.tuck, smooth(0, 1, t) * 0.45 + 0.55 * t); };
   const gc = grid(cz.length, cols, (i, j) => {
@@ -255,6 +255,14 @@ const masked = (key, extra, own) => (s) => { if (own) s.fragmentShader = s.fragm
       vec3 rc = inverseTransformDirection( reflect( - geometryViewDir, geometryClearcoatNormal ), viewMatrix ); clearcoatRadiance = mix( clearcoatRadiance, textureLod( tDyn, rc, .6 ).rgb, dy );
     #endif
     }`); };
+// What throws the car's shadow: the light model of the body with plain wheels, a little smaller so it never shades the paint. Not visible itself.
+const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
+function shade(c) {
+  const k = c.id + 'S'; if (!cache[k]) { const l = cache[c.id + 'L'] || (cache[c.id + 'L'] = buildCar(c, 0)), P = []; const plain = (g) => { const o = new THREE.BufferGeometry(); o.setAttribute('position', g.attributes.position); return o; };
+    for (const p of ['paint', 'accent', 'glass']) if (l[p]) P.push(plain(l[p])); const g = mergeGeometries(P); g.translate(0, -c.R, 0).scale(0.965, 0.97, 0.985).translate(0, c.R, 0);
+    const W = []; for (const z of [c.wb / 2 + c.off, -c.wb / 2 + c.off]) for (const s of [1, -1]) W.push(plain(new THREE.CylinderGeometry(c.R * 0.95, c.R * 0.95, c.tw * 0.8, 16).rotateZ(Math.PI / 2).translate(s * (c.W / 2 - c.tw / 2 - 0.02), c.R, z).toNonIndexed())); cache[k] = mergeGeometries([g, ...W]); }
+  const m = new THREE.Mesh(cache[k], unseen); m.castShadow = true; m.renderOrder = -1; return m;
+}
 export function makeCar(c, color, { player = false, fancy = true, hi = false } = {}) {
   const ck = c.id + (hi ? 'H' : ''), g = cache[ck] || (cache[ck] = { ...buildCar(c, hi ? 2 : 1), map: panels(c) }), k = player ? 'P' : 'A';
   const fix = (m, key, ex) => { const f = key === 'cw' ? ex : (s) => { ex && ex(s); damaged(s, key); }; return patch(m, masked(key, f, player), key + k); };
@@ -272,13 +280,14 @@ export function makeCar(c, color, { player = false, fancy = true, hi = false } =
     wheel: fix(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.4, side: THREE.DoubleSide }), 'cw', (s) => { s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', 'float lm = smoothstep( .01, .06, vColor.r ); float roughnessFactor = mix( .85, .32, lm );').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = .8 * lm;'); }),
   };
   const root = new THREE.Group(); root.rotation.order = 'YXZ'; const body = new THREE.Group(), wheels = [], panelsM = []; root.add(body);
-  for (const p of ['paint', 'accent', 'glass', 'trim', 'chrome', 'head', 'tail']) { if (!g[p]) continue; const m = new THREE.Mesh(g[p], M[p]); m.castShadow = p === 'paint' || p === 'accent' || p === 'glass'; m.userData.p = p; m.receiveShadow = p === 'paint'; m.userData.src = g[p]; body.add(m); panelsM.push(m); }
+  for (const p of ['paint', 'accent', 'glass', 'trim', 'chrome', 'head', 'tail']) { if (!g[p]) continue; const m = new THREE.Mesh(g[p], M[p]); m.userData.p = p; m.receiveShadow = p === 'paint'; m.userData.src = g[p]; body.add(m); panelsM.push(m); }
   for (const z of [c.wb / 2 + c.off, -c.wb / 2 + c.off]) for (const s of [1, -1]) {
-    const st = new THREE.Group(), sp = new THREE.Group(), m = new THREE.Mesh(g.wheel, M.wheel); m.castShadow = true; if (s < 0) m.rotation.y = Math.PI;
+    const st = new THREE.Group(), sp = new THREE.Group(), m = new THREE.Mesh(g.wheel, M.wheel); if (s < 0) m.rotation.y = Math.PI;
     sp.add(m); st.add(sp); if (hi) { const q = new THREE.Mesh(g.caliper, M.caliper); if (s < 0) q.scale.x = -1; st.add(q); } st.position.set(s * (c.W / 2 - c.tw / 2 - 0.02), c.R, z); st.userData = { spin: sp, front: z > 0, base: c.R, s, z }; root.add(st); wheels.push(st);
   }
+  body.add(shade(c));
   return { kitMesh: null, spec: c, root, body, wheels, M, panels: panelsM, damage: 0, worst: 0, zones: { front: 0, rear: 0, left: 0, right: 0 }, gone: new Set(), loose: [], vx: 0, vz: 0, dent(...a) { return dent(this, ...a); },
     // distant cars swap to a lighter mesh; dented panels keep their own
-    far(on) { if (on === !!this.isFar) return; this.isFar = on; const l = cache[c.id + 'L'] || (cache[c.id + 'L'] = buildCar(c, 0)); for (const m of panelsM) if (!m.userData.own) { if (l[m.userData.p]) m.geometry = on ? l[m.userData.p] : m.userData.src; } for (const w of wheels) w.userData.spin.children[0].castShadow = !on; },
+    far(on) { if (on === !!this.isFar) return; this.isFar = on; const l = cache[c.id + 'L'] || (cache[c.id + 'L'] = buildCar(c, 0)); for (const m of panelsM) if (!m.userData.own) { if (l[m.userData.p]) m.geometry = on ? l[m.userData.p] : m.userData.src; } },
     repair() { this.damage = this.worst = 0; this.loose.length = 0; this.gone.clear(); for (const k in this.zones) this.zones[k] = 0; for (const m of panelsM) if (m.userData.own) { m.geometry.dispose(); m.geometry = m.userData.src; m.userData.own = false; } }, dispose() { this.repair(); for (const m in M) M[m].dispose(); root.removeFromParent(); } };
 }
