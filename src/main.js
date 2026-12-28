@@ -21,6 +21,8 @@ import { Demolition } from './arena.js';
 import { CARS, COLORS, makeCar } from './cars.js';
 import { Vehicle } from './physics.js';
 import { bumpCars, crumple, poseV } from './drivers.js';
+import { Solids } from './solids.js';
+import { Debris } from './debris.js';
 import { drawMap, flash, hud } from './hud.js';
 import { demoDone, ghostUpdate, modeUpdate } from './modes.js';
 import { Garage } from './garage.js';
@@ -53,7 +55,7 @@ export async function init() {
   game.snow = new Snowfall(game.scene, game.q.snow); game.spray = new Spray(game.scene, game.T.puff, game.qk === 'low' ? 220 : 420); game.tracks = new Tracks(game.scene); game.post = new Post(game.R, game.q);
   G.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: game.T.blob, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 12); G.blob.frustumCulled = false; G.blob.renderOrder = 54; G.blob.count = 0; game.scene.add(G.blob);
   G.gates = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.13, 3.4, 8).translate(0, 1.7, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.5, 0.15) }), 120); G.gates.count = 0; G.gates.frustumCulled = false; game.scene.add(G.gates);
-  G.arch = arch(); G.arch.visible = false; game.scene.add(G.arch); G.brk = new Breaks(game.scene, game.world, G.city, G.props, G.gates, { spray: game.spray, sound, eye: () => game.cam.position });
+  G.arch = arch(); G.arch.visible = false; game.scene.add(G.arch); G.brk = new Breaks(game.scene, game.world, G.city, G.props, G.gates, { spray: game.spray, sound, eye: () => game.cam.position }); G.solids = new Solids(game.scene, game.world, G.props.parked); G.debris = new Debris(game.scene); const br = G.brk.reset.bind(G.brk); G.brk.reset = () => { br(); G.solids.reset(); G.debris.clear(); };
   game.demo = new Demolition({ scene: game.scene, T: game.T, U, CARS, COLORS, makeCar, Vehicle, poseV, crumple, sound, flash, shake: (v) => { game.shake = Math.max(game.shake, v); }, snap: () => { G.snapCam = true; game.tracks.clear(); }, done: demoDone });
   await step('Opening the garage', 0.86); game.garage = new Garage(game.R, game.scene, game.T, ORDER, (i) => makeCar(CARS[i], CARS[i].color, { fancy: game.q.fancy }));
   game.carI = clamp(store.car | 0, 0, CARS.length - 1); game.colI = store.color ?? -1; game.time = TIMES[store.time] ? store.time : 'dawn';
@@ -98,9 +100,9 @@ export function frame(now, warm) {
   if (G.norender) return;
   const p = game.player, menu = game.state === 'menu';
   poseV(game.car, p); if (menu) game.car.wheels[0].rotation.y = game.car.wheels[1].rotation.y = 0.35; const open = game.world === game.openWorld; if (open) G.city.update(game.clock);
-  if (dt && !game.world.garage) ripples(dt); if (game.world.garage) game.garage.fill(game.carI); else if (game.world.arena) { game.demo.draw(dt); game.demo.hud(dt, game.cam, $); } else { G.props.update(game.clock); G.brk.update(dt, p.x, p.z); G.floes.update(p, game.clock, dt, G.rip); }
+  if (dt && !game.world.garage) ripples(dt); if (game.world.garage) game.garage.fill(game.carI); else if (game.world.arena) { game.demo.draw(dt); game.demo.hud(dt, game.cam, $); } else { G.props.update(game.clock); G.brk.update(dt, p.x, p.z); G.solids.update(); G.floes.update(p, game.clock, dt, G.rip); }
   game.car.M.tail.emissiveIntensity = ctl.brake || ctl.hand ? 6 : 1; game.car.M.head.emissiveIntensity = G.lamp ? 10 : 3.5;
-  camera(dt || 0.0001, menu); game.spray.update(dt);
+  G.debris.update(dt, game.world); camera(dt || 0.0001, menu); game.spray.update(dt);
   const fx2 = Math.sin(p.yaw), fz = Math.cos(p.yaw); game.spot.position.set(p.x + fx2 * 2, p.y + 0.75, p.z + fz * 2); game.spot.target.position.set(p.x + fx2 * 30, p.y - 1.2 + Math.sin(p.pitch) * 28, p.z + fz * 30); game.spot.intensity = G.lamp * 260;
   blobs();
   if (open) { game.terrain.update(game.cam.position.x, game.cam.position.z, game.q.detail, warm ? 400 : 2); game.forest.update(game.cam.position.x, game.cam.position.z, warm); }

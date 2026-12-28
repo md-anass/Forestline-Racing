@@ -64,5 +64,4 @@ export function copDrive(c, dt) {
   c.acc = Math.min((c.acc || 0) + dt, 0.1); while (c.acc >= 1 / 120) { c.acc -= 1 / 120; v.step(1 / 120, k); }
   for (const h of v.hits) crumple(c.car, v.yaw, ...h); v.hits.length = 0; v.bump = v.landed = 0;
   poseV(c.car, v); const f = Math.sin(game.clock * 14) > 0; c.red.color.setRGB(...(f ? [9, 0.3, 0.2] : [0.25, 0.02, 0.02])); c.blue.color.setRGB(...(f ? [0.02, 0.03, 0.25] : [0.3, 0.8, 11])); c.car.M.head.emissiveIntensity = G.lamp ? 9 : 3;
-  for (const o of game.cops) if (o !== c) { const dx = v.x - o.v.x, dz = v.z - o.v.z, l = Math.hypot(dx, dz) || 0.01; if (l < 2.6) { v.x += (dx / l) * (2.6 - l) * 0.5; v.z += (dz / l) * (2.6 - l) * 0.5; } }
 }

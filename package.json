@@ -9,7 +9,8 @@
     "dev": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=5178",
     "test:serve": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=127.0.0.1:5180",
     "test:cars": "node tests/cars.mjs",
-    "test:driving": "node tests/driving.mjs"
+    "test:driving": "node tests/driving.mjs",
+    "test:collisions": "node tests/collisions.mjs"
   },
   "keywords": [],
   "author": "",

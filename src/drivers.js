@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makeCar } from './cars.js';
 import { G, game } from './state.js';
 import { Vehicle, derive } from './physics.js';
+import { carCar } from './contact.js';
 import { clamp, lerp } from './noise.js';
 
 // Opponents and traffic sit in the same Vehicle the player drives and only get a throttle, brake and wheel.
@@ -60,17 +61,13 @@ export function pose(c, x, y, z, yaw, pitch, lean, dive, rot, steer, roll = 0) {
   for (const w of c.wheels) { const u = w.userData; w.rotation.y = u.front ? steer : 0; u.spin.rotation.x = rot; }
 }
 export function clearRivals() { game.rivals.forEach((r) => r.dispose()); game.rivals = []; }
-export function poseV(c, v) { pose(c, v.x, v.y, v.z, v.yaw, v.pitch, 0, 0, 0, v.steer, v.roll); c.wheels.forEach((w, i) => { w.userData.spin.rotation.x = v.wh[i].rot; w.position.y = w.userData.base + v.wh[i].off; }); }
-// Car against car: three circles along each body, both sides get the same shove and the same dent.
-export const RIB = [1.4, 0, -1.4];
-export function clash(a, b) {
-  const X = b.x - a.x, Z = b.z - a.z; if (X * X + Z * Z > 25 || Math.abs(a.y - b.y) > 1.6) return 0; const as = Math.sin(a.yaw), ac = Math.cos(a.yaw), bs = Math.sin(b.yaw), bc = Math.cos(b.yaw); let D = 1.9, N = null;
-  for (const p of RIB) for (const r of RIB) { const dx = a.x + as * p - b.x - bs * r, dz = a.z + ac * p - b.z - bc * r, d = Math.hypot(dx, dz) || 0.01; if (d < D) { D = d; N = [dx / d, dz / d, p, r]; } } if (!N) return 0;
-  const [nx, nz, p, r] = N, k = (1.9 - D) / 2; a.x += nx * k; a.z += nz * k; b.x -= nx * k; b.z -= nz * k; const vx = a.vx, vz = a.vz, j = a.impulse(nx, nz, p, -0.35, as, ac, b.vx, b.vz); b.impulse(-nx, -nz, r, -0.35, bs, bc, vx, vz);
-  if (j > 1.5) { a.hits.push([as * p - nx * 0.95, ac * p - nz * 0.95, nx, nz, j, 0]); b.hits.push([bs * r + nx * 0.95, bc * r + nz * 0.95, -nx, -nz, j, 0]); } return j;
-}
+export function poseV(c, v) { c.vx = v.vx; c.vz = v.vz; pose(c, v.x, v.y, v.z, v.yaw, v.pitch, 0, 0, 0, v.steer, v.roll); c.wheels.forEach((w, i) => { w.userData.spin.rotation.x = v.wh[i].rot; w.position.y = w.userData.base + v.wh[i].off; }); }
+// Every pair of cars that could touch, once per physics step
 export function bumpCars() {
-  for (const c of game.cops) clash(game.player, c.v); const L = game.rivals.filter((r) => !r.far); for (let i = 0; i < L.length; i++) { clash(game.player, L[i].ph); for (let k = i + 1; k < L.length; k++) clash(L[i].ph, L[k].ph); }
+  const p = game.player, C = game.cops, L = game.rivals, w = game.world;
+  for (let i = 0; i < C.length; i++) { carCar(p, C[i].v); for (let k = i + 1; k < C.length; k++) carCar(C[i].v, C[k].v); }
+  for (let i = 0; i < L.length; i++) { if (L[i].far) continue; carCar(p, L[i].ph); for (let k = i + 1; k < L.length; k++) if (!L[k].far) carCar(L[i].ph, L[k].ph); }
+  if (w.slabs) for (const s of w.slabs) if (s.awake) s.step(1 / 120, w);
 }
 // world-space contact (offset from the car centre) -> dent in that car's bodywork
-export function crumple(c, yaw, ox, oz, nx, nz, v, tall) { const s = Math.sin(yaw), k = Math.cos(yaw); return c.dent(ox * k - oz * s, tall ? 0.6 : 0.58, ox * s + oz * k, nx * k - nz * s, nx * s + nz * k, v, tall); }
+export function crumple(c, yaw, ox, oz, nx, nz, v, tall) { const s = Math.sin(yaw), k = Math.cos(yaw), d = c.dent(ox * k - oz * s, tall ? 0.6 : 0.58, ox * s + oz * k, nx * k - nz * s, nx * s + nz * k, v, tall); if (c.loose.length) G.debris.take(c); return d; }

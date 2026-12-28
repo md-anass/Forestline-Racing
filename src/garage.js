@@ -12,7 +12,7 @@ const box = (w, h, d, x, y, z, c) => col(new THREE.BoxGeometry(w, h, d).translat
 // flat ground with four walls; the car never drives here
 export class GarageWorld {
   constructor(n) { this.garage = true; this.W = (n * BAY) / 2 + 1.5; }
-  raw() { return 0; } ground(x, z, o) { o.h = 0; o.surf = 0; o.rd = 99; return o; } hit() {}
+  raw() { return 0; } ground(x, z, o) { o.h = 0; o.surf = 0; o.rd = 99; return o; } hit() {} near() { return 0; }
   inBuilding(x, z, pad) { return Math.abs(x - GX) > this.W - pad || z - GZ < -5.4 + pad || z - GZ > 9.4 - pad; }
 }
 export class Garage {

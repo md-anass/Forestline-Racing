@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { poolD } from './water.js';
 import { Noise, clamp, lerp, smooth, rng } from './noise.js';
+import { Slab } from './contact.js';
 
 export const SIZE = 4096, CELL = 4, GN = SIZE / CELL + 1, HALF = SIZE / 2, ROAD_HW = 6.4;
-const N = new Noise(20261);
+const N = new Noise(20261), N1 = { d: 0, h: 0, road: -1 }, N2 = { d: 0, h: 0 };
 // City street grid: 6 x 4 blocks, streets every 86 m
 export const CITY = { gx: -368, gz: -672, pitch: 86, nx: 6, nz: 4, street: 8, h: 16 };
 Object.assign(CITY, { x0: CITY.gx - 11, x1: CITY.gx + 527, z0: CITY.gz - 11, z1: CITY.gz + 355, park: { x: CITY.gx + 3.5 * 86, z: CITY.gz + 1.5 * 86 } });
@@ -126,6 +127,15 @@ export class World {
     }
     return r ? { d: Math.sqrt(best), h: lerp(r[2], r[5], rt), road: r[6], k: r[7], x: bx, z: bz } : null;
   }
+  // The same search without making objects, for the wheels: nearest road, and the nearest other road where two meet
+  roads2(x, z) {
+    N1.d = N2.d = 1e9; N1.road = -1; const b = this.hash.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)); if (!b) return false; let d1 = 484, d2 = 484, h1 = 0, h2 = 0, r1 = -1;
+    for (let i = 0; i < b.length; i++) {
+      const s = this.segs[b[i]], dx = s[3] - s[0], dz = s[4] - s[1], t = clamp(((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz)), ex = x - s[0] - dx * t, ez = z - s[1] - dz * t, d = ex * ex + ez * ez; if (d >= d2 && d >= d1) continue; const h = s[2] + (s[5] - s[2]) * t;
+      if (s[6] === r1) { if (d < d1) { d1 = d; h1 = h; } } else if (d < d1) { d2 = d1; h2 = h1; d1 = d; h1 = h; r1 = s[6]; } else if (d < d2) { d2 = d; h2 = h; }
+    }
+    if (r1 < 0) return false; N1.d = Math.sqrt(d1); N1.h = h1; N1.road = r1; if (d2 < 484) { N2.d = Math.sqrt(d2); N2.h = h2; } return true;
+  }
   carve() {
     const D = (this.roadD = new Float32Array(GN * GN).fill(999)), R = new Float32Array(GN * GN), rad = 50;
     for (const s of this.segs) {
@@ -157,7 +167,7 @@ export class World {
     const p = this.paths.loop, L = 34; let best = 1e9, at = 0;
     for (let i = 120; i < p.n - 160; i += 3) { let c = 0; for (let k = 0; k <= L; k++) c += Math.abs(p.curv[i + k]); if (c < best && !this.segs.some((s) => s[6] && [0, L / 2, L].some((k) => Math.hypot(s[0] - p.p[(i + k) * 2], s[1] - p.p[(i + k) * 2 + 1]) < 110))) { best = c; at = i; } }
     this.tunnel = { a: at, b: at + L };
-    this.ramps = [[-390, 235, 0.6], [-210, 195, -2.4], [820, -620, 0], [700, 850, 1.2], [-900, -780, -0.8]].map(([x, z, yaw]) => ({ x, z, yaw, y: Math.max(0, this.raw(x, z)), w: 7, L: 15, h: 2.3 }));
+    this.ramps = [[-390, 235, 0.6], [-210, 195, -2.4], [820, -620, 0], [700, 850, 1.2], [-900, -780, -0.8]].map(([x, z, yaw]) => ({ x, z, yaw, y: Math.max(0, this.raw(x, z)), w: 7, L: 15, h: 2.3, type: 14, s: Math.sin(yaw), c: Math.cos(yaw) }));
   }
   // Power line beside the lake road, turbines on the ridge, signs on tight bends. Runs before the trees are planted.
   dressing() {
@@ -165,10 +175,22 @@ export class World {
     for (let s = 60; s < l.len - 40; s += 82) { l.at(s, o); for (const e of [27, -27]) { const x = o.x + Math.cos(o.yaw) * e, z = o.z - Math.sin(o.yaw) * e, h = this.raw(x, z); if (h > 0.6 && cityDist(x, z) > 25 && near(x, z) > 14) { this.pylons.push({ x, z, y: h - 0.4, yaw: o.yaw }); break; } } }
     this.turbines = [[-1300, -1500], [-1420, -820], [-900, -1580], [1540, 860], [1660, 900], [1100, 1460]].map(([x, z]) => ({ x, z, y: this.raw(x, z) - 1, yaw: 0.7 }));
     this.signs = []; const p = this.paths.loop; for (let i = 0; i < p.n; i += 3) { const c = p.curv[i]; if (Math.abs(c) < 0.0075) continue; const s = c > 0 ? -1 : 1, x = p.p[i * 2] + Math.cos(p.yaw[i]) * 10.4 * s, z = p.p[i * 2 + 1] - Math.sin(p.yaw[i]) * 10.4 * s; if (near(x, z) > 9) this.signs.push({ x, z, y: this.raw(x, z), yaw: p.yaw[i] + Math.PI - s * 0.5 }); }
-    this.parked = []; const r = rng(51), q = this.paths.city; for (let i = 0; i <= CITY.nx; i++) for (let j = 0; j < CITY.nz; j++) for (let k = 0; k < 3; k++) { if (r() < 0.45) continue; const x = CITY.gx + i * 86 + (k % 2 ? 6.7 : -6.7), z = CITY.gz + j * 86 + 26 + k * 16; let d = 1e9; for (let n = 0; n < q.n; n++) d = Math.min(d, Math.hypot(q.p[n * 2] - x, q.p[n * 2 + 1] - z)); if (d > 9) this.parked.push({ x, z, yaw: k % 2 ? 0 : Math.PI }); }
+    this.guard(); this.parked = []; const r = rng(51), q = this.paths.city; for (let i = 0; i <= CITY.nx; i++) for (let j = 0; j < CITY.nz; j++) for (let k = 0; k < 3; k++) { if (r() < 0.45) continue; const x = CITY.gx + i * 86 + (k % 2 ? 6.7 : -6.7), z = CITY.gz + j * 86 + 26 + k * 16; let d = 1e9; for (let n = 0; n < q.n; n++) d = Math.min(d, Math.hypot(q.p[n * 2] - x, q.p[n * 2 + 1] - z)); if (d > 9) this.parked.push({ x, z, yaw: k % 2 ? 0 : Math.PI }); }
+  }
+  // Guardrails on the outside of the sharper bends of the open roads. Joints every ~4 m; the ends turn away from the traffic.
+  guard() {
+    this.rails = []; const g = {}; for (const R of this.roads.slice(0, 3)) {
+      const p = new Path(Float32Array.from(R.a), R.closed), n = p.n, on = new Int8Array(n), bend = (i) => { let c = 0; for (let k = -2; k <= 2; k++) c += p.curv[p.i(i + k)] / 5; return c; };
+      for (let i = 0; i < n; i++) { const c = bend(i); if (Math.abs(c) > 0.0062) for (let k = -5; k <= 5; k++) { const j = R.closed ? p.i(i + k) : i + k; if (j >= 0 && j < n && !on[j]) on[j] = c > 0 ? -1 : 1; } }
+      const spot = (i, d) => { const j = p.i(i), s = on[j]; return [p.p[j * 2] + Math.cos(p.yaw[j]) * d * s, p.p[j * 2 + 1] - Math.sin(p.yaw[j]) * d * s]; }, t = this.tunnel;
+      for (let i = 0; i < n; i++) if (on[i]) { const [x, z] = spot(i, 7.7), q = this.roadAt(x, z); if (cityDist(x, z) < 16 || !q || q.d < 7.2 || (R === this.roads[0] && i > t.a - 4 && i < t.b + 4) || this.raw(x, z) < 0.6 || this.ramps.some((r) => Math.hypot(r.x - x, r.z - z) < 14)) on[i] = 0; }
+      let i = 0; if (R.closed) while (on[i]) i++; for (const end = i + n; i < end; ) { const s = on[p.i(i)]; if (!s || (!R.closed && i >= n)) { i++; continue; } let e = i; while (e < end && (R.closed || e < n) && on[p.i(e)] === s) e++;
+        if (e - i >= 7) { const J = []; for (let k = i; k < e; k++) { const f = Math.min(k - i, e - 1 - k), [x, z] = spot(k, 7.7 + ([1.7, 0.8, 0.25][f] || 0)), q = this.roadAt(x, z); J.push([x, Math.max(this.ground(x, z, g).h, q.h - 0.12), z]); }
+          const run = { J, L: [], bent: false }; for (let k = 0; k + 1 < J.length; k++) { const a = J[k], b = J[k + 1], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz), m = p.i(i + k), w = (p.p[m * 2] - a[0]) * -dz + (p.p[m * 2 + 1] - a[2]) * dx > 0 ? 1 : -1; run.L.push({ type: 10, x: (a[0] + b[0]) / 2, z: (a[2] + b[2]) / 2, y: (a[1] + b[1]) / 2, nx: (-dz / l) * w, nz: (dx / l) * w, h: l / 2 + 0.05, r: l / 2, t: 0.08, out: 0, give: 130e3, max: 0.9, tall: 1, bent: false }); } this.rails.push(run); } i = e; }
+    }
   }
   buildCity() {
-    const r = rng(33), B = (this.boxes = []), C = CITY, add = (x0, z0, w, d, y, h, seed, solid = true) => B.push({ x0, z0, x1: x0 + w, z1: z0 + d, y, h, seed, solid });
+    const r = rng(33), B = (this.boxes = []), C = CITY, add = (x0, z0, w, d, y, h, seed, solid = true) => B.push({ x0, z0, x1: x0 + w, z1: z0 + d, y, h, seed, solid, type: 8, x: x0 + w / 2, z: z0 + d / 2, hl: d / 2, hw: w / 2, tall: h });
     for (let j = 0; j < C.nz; j++) for (let i = 0; i < C.nx; i++) {
       if (i === 3 && j === 1) continue; const X = C.gx + i * 86 + 12, Z = C.gz + j * 86 + 12, core = 1 - Math.hypot(i - 2.6, j - 1.5) / 3.6, t = r();
       if (t < 0.18 + core * 0.35) { const s = r() * 9; add(X, Z, 62, 62, C.h, 8.5 + r() * 4, s); const w = 26 + r() * 10, h = 30 + core * 48 + r() * 16, ox = X + 8 + r() * 18, oz = Z + 8 + r() * 18; add(ox, oz, w, w, C.h + 8, h, s + 1, false); add(ox + 4, oz + 4, w - 8, w - 8, C.h + 8 + h, 5 + r() * 9, s + 1, false); add(ox + w / 2 - 1.5, oz + w / 2 - 1.5, 3, 3, C.h + 12 + h, 9, 2, false); }
@@ -177,16 +199,17 @@ export class World {
     this.lamps = []; for (let i = 0; i <= C.nx; i++) for (let j = 0; j < C.nz; j++) for (let k = 0; k < 3; k++) { const s = (k + i) % 2 ? 1 : -1; this.lamps.push({ x: C.gx + i * 86 + s * 9.2, z: C.gz + j * 86 + 18 + k * 25, rot: (-s * Math.PI) / 2 }); }
     for (let j = 0; j <= C.nz; j++) for (let i = 0; i < C.nx; i++) for (let k = 0; k < 3; k++) { const s = (k + j) % 2 ? 1 : -1; this.lamps.push({ x: C.gx + i * 86 + 18 + k * 25, z: C.gz + j * 86 + s * 9.2, rot: s > 0 ? Math.PI : 0 }); }
   }
+  // (x, z) inside a building, or within `pad` of one
   inBuilding(x, z, pad) { if (cityDist(x, z) > 5) return false; for (const b of this.boxes) if (b.solid && x > b.x0 - pad && x < b.x1 + pad && z > b.z0 - pad && z < b.z1 + pad) return true; return false; }
   // Ground under a wheel: height, surface type and distance to the road centre
   ground(x, z, out) {
     let h = this.raw(x, z), surf = 1; // 0 road, 1 snow, 2 ice
-    const r = this.roadAt(x, z);
+    const r = this.roads2(x, z); let rh = N1.h; if (r && N2.d < 8.4) { const a = (8.4 - N1.d) ** 2, b = (8.4 - N2.d) ** 2; rh = (N1.h * a + N2.h * b) / (a + b + 1e-9); } // where two roads meet, one surface passes smoothly into the other
     if (h < 0) { h = 0; surf = 2; const p = poolD(x, z); if (p > 0) { h = -0.27 * smooth(0, 3, p); if (p > 0.7) surf = 3; } }
-    if (r && r.d < 8.4) { h = lerp(r.h, h, smooth(ROAD_HW + 0.2, 8.4, r.d)); if (r.d < 6) surf = 0; else if (surf === 2) surf = 1; }
+    if (r && N1.d < 8.4) { h = lerp(rh, h, smooth(ROAD_HW + 0.2, 8.4, N1.d)); if (N1.d < 6) surf = 0; else if (surf === 2) surf = 1; }
     const cd = cityDist(x, z); if (cd < 4) { h = lerp(CITY.h, h, smooth(0.5, 4, cd)); if (cd < 1) surf = 0; }
     for (const q of this.ramps) { const dx = x - q.x, dz = z - q.z; if (dx * dx + dz * dz > 90) continue; const s = Math.sin(q.yaw), c = Math.cos(q.yaw), f = dx * s + dz * c, l = dx * c - dz * s; if (Math.abs(l) < q.w / 2 && Math.abs(f) < q.L / 2) { h = Math.max(h, q.y + ((f + q.L / 2) / q.L) * q.h); surf = 0; } }
-    out.h = h; out.surf = surf; out.rd = r ? r.d : 99;
+    out.h = h; out.surf = surf; out.rd = r ? N1.d : 99;
     return out;
   }
   slope(x, z) { return Math.hypot(this.raw(x + 3, z) - this.raw(x - 3, z), this.raw(x, z + 3) - this.raw(x, z - 3)) / 6; }
@@ -223,12 +246,24 @@ export class World {
     for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.283, k = 27 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); put(CITY.park.x + Math.cos(a) * k, CITY.park.z + Math.sin(a) * k, 0.55 + (i % 3) * 0.1, 0, 0.3); }
     for (const x of [-7.7, 7.7]) for (const z of [-2.2, 2.2]) put(CITY.park.x + x, CITY.park.z + z, 1, 9, 0.5);
     const solid = (x, z, y, rad) => { buckets[Math.floor((x + HALF) / 64) + Math.floor((z + HALF) / 64) * B].push(T.length); T.push({ x, z, y, s: 1, rot: 0, type: 9, r: rad, q: 0 }); };
-    for (const p of this.pylons) solid(p.x, p.z, p.y, 1.6); for (const p of this.turbines) solid(p.x, p.z, p.y, 2); this.signs.forEach((p, i) => { solid(p.x, p.z, p.y, 0.3); T[T.length - 1].sign = i; }); for (const p of this.parked) for (const k of [-1.2, 0, 1.2]) solid(p.x, p.z + k, CITY.h, 0.95);
+    for (const p of this.pylons) solid(p.x, p.z, p.y, 1.6); for (const p of this.turbines) solid(p.x, p.z, p.y, 2); this.signs.forEach((p, i) => { solid(p.x, p.z, p.y, 0.3); T[T.length - 1].sign = i; }); this.slabs = this.parked.map((p, i) => new Slab(p.x, p.z, CITY.h, p.yaw, 1450, 4.3, 1.8, 1.2, i));
+    const line = (e) => { buckets[Math.floor((e.x + HALF) / 64) + Math.floor((e.z + HALF) / 64) * B].push(T.length); T.push(e); }; for (const q of this.rails) { q.L.forEach(line); for (const e of [q.J[0], q.J[q.J.length - 1]]) solid(e[0], e[2], e[1], 0.12); }
+    { const t = this.tunnel, a = this.roads[0].a, h = this.roads[0].h; for (let i = t.a; i < t.b; i++) { const X = a[i * 2], Z = a[i * 2 + 1], dx = a[i * 2 + 2] - X, dz = a[i * 2 + 3] - Z, l = Math.hypot(dx, dz), nx = dz / l, nz = -dx / l; for (const s of [-1, 1]) { line({ type: 10, x: X + dx / 2 + nx * 8.65 * s, z: Z + dz / 2 + nz * 8.65 * s, y: h[i], nx: -nx * s, nz: -nz * s, h: l / 2 + 0.25, r: l / 2, t: 0.75, out: 0, tall: 6 }); if (i === t.a || i === t.b - 1) { const k = i === t.a ? 0 : 1; solid(X + dx * k + nx * 8.65 * s, Z + dz * k + nz * 8.65 * s, h[i], 0.75); } } } }
     // jetties reach out from the cabins; fishing huts stand on the ice, clear of the race line, ramps and open water
     this.jetties = []; this.huts = []; const ip = this.paths.ice, free = (x, z) => { if (this.raw(x, z) > -0.5 || poolD(x, z) > -9 || this.ramps.some((q) => Math.hypot(q.x - x, q.z - z) < 30) || Math.hypot(x + 420, z - 300) < 25) return false; for (let i = 0; i < ip.n; i++) if (Math.hypot(ip.p[i * 2] - x, ip.p[i * 2 + 1] - z) < 18) return false; return true; };
     for (const c of cabins) { const s = Math.sin(c.rot), k = Math.cos(c.rot); let d = 6; while (d < 110 && this.raw(c.x + s * d, c.z + k * d) > 0) d += 1; if (d > 105) continue; if (this.jetties.length < 10 && free(c.x + s * (d + 12), c.z + k * (d + 12))) { const x = c.x + s * (d - 2), z = c.z + k * (d - 2); this.jetties.push({ x, z, yaw: c.rot }); for (let i = 1; i < 14; i += 1.6) solid(x + s * i, z + k * i, 0, 0.95); } for (const e of [36, 58]) { const a = c.rot + (e > 40 ? 0.35 : -0.4), x = c.x + Math.sin(a) * (d + e), z = c.z + Math.cos(a) * (d + e); if (free(x, z)) { this.huts.push({ x, z, yaw: a + 2.6 }); solid(x, z, 0, 1.5); } } }
-    this.trees = T; this.BN = B;
+    this.trees = T; this.BN = B; this.rev = 0; this.solid = this.boxes.filter((b) => b.solid);
   }
+  // Everything a car could touch within R metres, written into `out`; returns how many
+  near(x, z, R, out) {
+    let n = 0; if (cityDist(x, z) < R) { for (const b of this.solid) if (Math.abs(x - b.x) < b.hw + R && Math.abs(z - b.z) < b.hl + R) out[n++] = b; }
+    for (const s of this.slabs) if (Math.abs(x - s.x) < R + 3 && Math.abs(z - s.z) < R + 3) out[n++] = s; for (const q of this.ramps) if (Math.abs(x - q.x) < R + 9 && Math.abs(z - q.z) < R + 9) out[n++] = q;
+    if (this.extra) for (const t of this.extra) if (Math.abs(x - t.x) < R && Math.abs(z - t.z) < R) out[n++] = t;
+    const B = this.BN, m = R + 5, i0 = Math.max(0, Math.floor((x + HALF - m) / 64)), i1 = Math.min(B - 1, Math.floor((x + HALF + m) / 64)), j0 = Math.max(0, Math.floor((z + HALF - m) / 64)), j1 = Math.min(B - 1, Math.floor((z + HALF + m) / 64));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (const k of this.buckets[j * B + i]) { const t = this.trees[k], q = R + t.r, dx = x - t.x, dz = z - t.z; if (dx * dx + dz * dz < q * q) out[n++] = t; }
+    return n;
+  }
+  // Round things against the world: only debris still uses this
   hit(x, z, rad, cb) {
     if (cityDist(x, z) < 3) for (const b of this.boxes) { if (!b.solid || x < b.x0 - rad || x > b.x1 + rad || z < b.z0 - rad || z > b.z1 + rad) continue;
       let dx = x - clamp(x, b.x0, b.x1), dz = z - clamp(z, b.z0, b.z1), d = Math.hypot(dx, dz);
@@ -239,7 +274,7 @@ export class World {
     const B = this.BN;
     for (let j = Math.floor((z + HALF - 6) / 64); j <= Math.floor((z + HALF + 6) / 64); j++) for (let i = Math.floor((x + HALF - 6) / 64); i <= Math.floor((x + HALF + 6) / 64); i++) {
       if (i < 0 || j < 0 || i >= B || j >= B) continue;
-      for (const k of this.buckets[j * B + i]) { const t = this.trees[k]; if (t.b && !t.b.on) continue; const dx = x - t.x, dz = z - t.z, q = rad + t.r, d = dx * dx + dz * dz; if (d < q * q) cb(t, dx, dz, Math.sqrt(d) || 0.01, q); }
+      for (const k of this.buckets[j * B + i]) { const t = this.trees[k]; if (t.type > 9 || t.b && !t.b.on) continue; const dx = x - t.x, dz = z - t.z, q = rad + t.r, d = dx * dx + dz * dz; if (d < q * q) cb(t, dx, dz, Math.sqrt(d) || 0.01, q); }
     }
   }
 }

@@ -8,12 +8,12 @@ import { clamp } from './noise.js';
 
 const col = (g, c) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 const cyl = (a, b, h, y, c, s = 12) => col(new THREE.CylinderGeometry(a, b, h, s).translate(0, y, 0), c);
-// need: speed that breaks it. slow: share of speed lost. h: height. c: points that touch the ground, relative to the base
+// mass: kg. fix: energy in joules that shears its fixing; a weaker blow meets a solid post. h: height. c: points that touch the ground, relative to the base
 const KIND = {
-  lamp: { need: 6, slow: 0.1, h: 7, c: [[0, 0, 0], [0, 7, 0], [0, 7, 2.4], [0, 3.5, 0]], hard: 0.55, metal: 1 }, light: { need: 6, slow: 0.1, h: 5.4, c: [[0, 0, 0], [0, 5.4, 0], [0, 5, 3.4], [0, 2.7, 0.15]], hard: 0.55, metal: 1 },
-  sign: { need: 3, slow: 0.04, h: 1.95, c: [[-0.8, 0, 0], [0.8, 0, 0], [-0.85, 1.95, 0], [0.85, 1.95, 0]], hard: 0.3, metal: 1 }, hydrant: { need: 4, slow: 0.07, h: 0.78, c: [[0.13, 0, 0.13], [-0.13, 0, -0.13], [0, 0.75, 0], [0.2, 0.42, 0]], hard: 0.4, metal: 1, jet: 14 },
-  bench: { need: 2.5, slow: 0.06, h: 0.95, c: [[-0.8, 0, 0.25], [0.8, 0, 0.25], [-0.8, 0, -0.25], [0.8, 0, -0.25], [-0.8, 0.9, 0.35], [0.8, 0.9, 0.35]], hard: 0.3 }, bin: { need: 1.5, slow: 0.02, h: 1, c: [[0.28, 0, 0], [-0.28, 0, 0], [0, 0, 0.28], [0, 0, -0.28], [0.28, 1, 0], [-0.28, 1, 0], [0, 1, 0.28], [0, 1, -0.28]], hard: 0.12, metal: 1 },
-  cone: { need: 0.4, slow: 0.004, h: 0.7, c: [[0.2, 0, 0.2], [-0.2, 0, 0.2], [0.2, 0, -0.2], [-0.2, 0, -0.2], [0, 0.7, 0]], hard: 0 }, pole: { need: 0.8, slow: 0.008, h: 1.9, c: [[0, 0, 0], [0, 1.9, 0]], hard: 0 }, gate: { need: 0.6, slow: 0.01, h: 1.7, c: [[0, 0, 0], [0, 1.7, 0]], hard: 0 },
+  lamp: { mass: 110, fix: 28e3, h: 7, c: [[0, 0, 0], [0, 7, 0], [0, 7, 2.4], [0, 3.5, 0]], hard: 0.55, metal: 1 }, light: { mass: 140, fix: 30e3, h: 5.4, c: [[0, 0, 0], [0, 5.4, 0], [0, 5, 3.4], [0, 2.7, 0.15]], hard: 0.55, metal: 1 },
+  sign: { mass: 28, fix: 6e3, h: 1.95, c: [[-0.8, 0, 0], [0.8, 0, 0], [-0.85, 1.95, 0], [0.85, 1.95, 0]], hard: 0.3, metal: 1 }, hydrant: { mass: 75, fix: 12e3, h: 0.78, c: [[0.13, 0, 0.13], [-0.13, 0, -0.13], [0, 0.75, 0], [0.2, 0.42, 0]], hard: 0.4, metal: 1, jet: 14 },
+  bench: { mass: 65, fix: 4.5e3, h: 0.95, c: [[-0.8, 0, 0.25], [0.8, 0, 0.25], [-0.8, 0, -0.25], [0.8, 0, -0.25], [-0.8, 0.9, 0.35], [0.8, 0.9, 0.35]], hard: 0.3 }, bin: { mass: 22, fix: 1.5e3, h: 1, c: [[0.28, 0, 0], [-0.28, 0, 0], [0, 0, 0.28], [0, 0, -0.28], [0.28, 1, 0], [-0.28, 1, 0], [0, 1, 0.28], [0, 1, -0.28]], hard: 0.12, metal: 1 },
+  cone: { mass: 3, fix: 20, h: 0.7, c: [[0.2, 0, 0.2], [-0.2, 0, 0.2], [0.2, 0, -0.2], [-0.2, 0, -0.2], [0, 0.7, 0]], hard: 0 }, pole: { mass: 2.5, fix: 250, h: 1.9, c: [[0, 0, 0], [0, 1.9, 0]], hard: 0 }, gate: { mass: 5, fix: 150, h: 1.7, c: [[0, 0, 0], [0, 1.7, 0]], hard: 0 },
 };
 const V = () => new THREE.Vector3(), M4 = () => new THREE.Matrix4();
 const r1 = V(), r2 = V(), vp = V(), J = V(), P = V(), dq = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), tm = M4(), gone = M4().makeScale(0, 0, 0), g = {};
@@ -37,10 +37,10 @@ export class Breaks {
     const n = 60; this.sp = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.03, 0.16), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1) }), n); this.sp.frustumCulled = false; this.sp.count = 0; scene.add(this.sp); this.s = []; this.sm = n;
   }
   make(kind, x, z, y, parts) {
-    const k = KIND[kind], b = { kind, k, need: k.need, slow: k.slow, x, z, y, on: true, base: null, parts: parts.map(([m, i, flat]) => ({ m, i, flat, a: M4() })) }; b.parts.forEach((p) => p.m.getMatrixAt(p.i, p.a)); b.base = M4().copy(b.parts[0].a); b.inv = M4().copy(b.base).invert(); return b;
+    const k = KIND[kind], b = { kind, k, x, z, y, on: true, base: null, parts: parts.map(([m, i, flat]) => ({ m, i, flat, a: M4() })) }; b.parts.forEach((p) => p.m.getMatrixAt(p.i, p.a)); b.base = M4().copy(b.parts[0].a); b.inv = M4().copy(b.base).invert(); return b;
   }
   // race posts move from event to event, so they live in a short list of their own
-  setGates(n) { this.w.extra = []; const p = V(); for (let i = 0; i < n; i++) { this.gates.getMatrixAt(i, tm); p.setFromMatrixPosition(tm); const b = this.make('gate', p.x, p.z, p.y, [[this.gates, i]]); this.w.extra.push({ x: p.x, z: p.z, y: p.y, s: 1, type: 9, r: 0.13, b }); } }
+  setGates(n) { this.w.rev++; this.w.extra = []; const p = V(); for (let i = 0; i < n; i++) { this.gates.getMatrixAt(i, tm); p.setFromMatrixPosition(tm); const b = this.make('gate', p.x, p.z, p.y, [[this.gates, i]]); this.w.extra.push({ x: p.x, z: p.z, y: p.y, s: 1, type: 9, r: 0.13, b }); } }
   smash(b, car, nx, nz) { // called from inside the physics step, nx/nz point from the object to the car
     const k = b.k, sp = Math.hypot(car.vx, car.vz) || 1, h = k.h; b.on = false; this.down.add(b); const dx = car.vx / sp, dz = car.vz / sp, kick = Math.min(sp, 46) * (k.h > 4 ? 0.62 : 0.95), lx = dx * 0.8 - nx * 0.35, lz = dz * 0.8 - nz * 0.35, H = b.body = { p: V(), q: new THREE.Quaternion(), v: V(), w: V(), t: 0, still: 0, h };
     b.base.decompose(H.p, H.q, r1); H.sc = r1.clone(); H.p.y += h / 2; H.v.set(lx * kick, 0.8 + Math.min(4.5, sp * (h < 1.2 ? 0.16 : 0.07)), lz * kick); const spin = Math.min(h > 4 ? 3.4 : 14, (sp * Math.max(0.25, h / 2 - 0.45) * 3) / (h * h + 0.6)); H.w.set(-dz * spin, (Math.random() - 0.5) * spin * 0.7, dx * spin); // struck low: the foot goes forward, the top comes back

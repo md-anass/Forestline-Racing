@@ -5,6 +5,7 @@ import { clamp, lerp, rng, smooth } from './noise.js';
 import { patch, std, rippleGLSL } from './shared.js';
 import { poolD, poolGLSL, ARENA } from './water.js';
 import { Spray } from './particles.js';
+import { P, carCar } from './contact.js';
 import { KITS, attachKit, gunGeo, missileGeo, mineGeo, crossGeo } from './kits.js';
 
 export const AX = ARENA.x, AZ = ARENA.z, R = 68;
@@ -18,8 +19,10 @@ export class ArenaWorld {
     add(-27, 14, 2.5, 12.2, 2.6, 0); add(-21, 24, 12.2, 2.5, 2.6, 0); add(29, 19, 12.2, 2.5, 2.6, 0); add(30, -23, 2.5, 12.2, 2.6, 0); add(-19, -29, 12.2, 2.5, 2.6, 0);
     for (const [x, z] of [[0, 34], [0, -36], [47, 0], [-46, -6]]) add(x, z, x ? 1 : 7, x ? 7 : 1, 1.05, 1);
     for (const [x, z, yaw] of [[-8, 47, Math.PI / 2], [10, -50, -Math.PI / 2], [49, 24, Math.PI], [-50, -24, 0], [-6, 0, -Math.PI / 2]]) this.ramps.push({ x, z, yaw, y: 0, w: 6, L: 11, h: 1.9 });
-    for (const [x, z] of [[-31, 21], [-24, 29], [36, 15], [34, -31], [-13, -26], [4, 37], [43, 5], [-42, -12], [-4, -39], [22, -42]]) this.barrels.push({ x: x + AX, z: z + AZ, live: true, t: 0 });
+    for (const [x, z] of [[-31, 21], [-24, 29], [36, 15], [34, -31], [-13, -26], [4, 37], [43, 5], [-42, -12], [-4, -39], [22, -42]]) this.barrels.push({ x: x + AX, z: z + AZ, live: true, t: 0, type: 13 });
+    this.rev = 0; this.solid = [{ type: 12, x: AX, z: AZ, R }, ...this.boxes.map((b) => ({ type: 8, x: b.x + AX, z: b.z + AZ, y: 0, hl: b.d / 2, hw: b.w / 2, tall: b.h })), ...this.barrels, ...this.ramps.map((q) => ({ ...q, type: 14, x: q.x + AX, z: q.z + AZ, s: Math.sin(q.yaw), c: Math.cos(q.yaw) }))];
   }
+  near(x, z, q, out) { let n = 0; for (const t of this.solid) if (t.type === 12 || (Math.abs(x - t.x) < q + 7 && Math.abs(z - t.z) < q + 7)) out[n++] = t; return n; }
   raw() { return 0; }
   ground(x, z, o) {
     x -= AX; z -= AZ; let h = 0, s = snowy(x, z) > 1.55 ? 1 : 0; const p = poolD(x + AX, z + AZ); if (p > 0) { h = -0.27 * smooth(0, 3, p); if (p > 0.7) s = 3; }
@@ -156,10 +159,11 @@ export class Demolition {
     c.throttle = f.rev ? 0 : v.speed < sp ? 1 : 0; c.brake = f.rev ? 1 : v.speed > sp + 5 ? 0.8 : 0; c.steer = clamp(a * 2.4, -1, 1) * (f.rev ? -1 : 1);
     if (f.cur === 'mine') { if (this.f.some((o) => o !== f && !o.dead && Math.hypot(o.v.x - v.x, o.v.z - v.z) < 11 && Math.abs(wrapA(Math.atan2(o.v.x - v.x, o.v.z - v.z) - v.yaw)) > 2.2)) this.shoot(f); } else if (f.lock && Math.random() < (f.cur === 'gun' ? 0.75 : dt * 1.6)) this.shoot(f);
   }
-  collide(A, B) {
-    const a = A.v, b = B.v; if (Math.hypot(a.x - b.x, a.z - b.z) > 6 || Math.abs(a.y - b.y) > 1.6) return; const as = Math.sin(a.yaw), ac = Math.cos(a.yaw), bs = Math.sin(b.yaw), bc = Math.cos(b.yaw);
-    for (const p of [1.35, -1.35]) for (const q of [1.35, -1.35]) { const dx = a.x + as * p - b.x - bs * q, dz = a.z + ac * p - b.z - bc * q, d = Math.hypot(dx, dz) || 0.01; if (d > 2) continue; const nx = dx / d, nz = dz / d, k = (2 - d) / 2; a.x += nx * k; a.z += nz * k; b.x -= nx * k; b.z -= nz * k; const ax = a.vx, az = a.vz, va = -(ax * nx + az * nz), vb = b.vx * nx + b.vz * nz, j = a.impulse(nx, nz, p, -0.35, as, ac, b.vx, b.vz); b.impulse(-nx, -nz, q, -0.35, bs, bc, ax, az); if (j < 2) continue;
-      this.x.crumple(A.car, a.yaw, as * p - nx * 0.95, ac * p - nz * 0.95, nx, nz, j, 0); this.x.crumple(B.car, b.yaw, bs * q + nx * 0.95, bc * q + nz * 0.95, -nx, -nz, j, 0); const D = (j - 1.5) * 1.7, sh = clamp(0.5 + (va - vb) / (2 * j + 0.1)); this.hurt(B, D * A.kit.ram * (0.35 + sh * (p > 0 ? 1 : 0.5)), A); this.hurt(A, D * B.kit.ram * (0.35 + (1 - sh) * (q > 0 ? 1 : 0.5)), B); for (let i = 0; i < Math.min(12, j); i++) this.sparks.emit(b.x + bs * q + nx, 0.6, b.z + bc * q + nz, (Math.random() - 0.5) * 10, 2 + Math.random() * 4, (Math.random() - 0.5) * 10, 0.07, 1, 0.45); this.x.sound.thump(clamp(j / 14) * clamp(1 - Math.hypot(a.x - this.me.v.x, a.z - this.me.v.z) / 60)); }
+  // the blow itself is worked out in contact.js; here it costs health: more for the slower, the lighter and the one not hitting nose first
+  collide(A, B, dt) {
+    const a = A.v, b = B.v, ax = a.vx, az = a.vz, bx = b.vx, bz = b.vz, j = carCar(a, b, dt); if (j < 2) return; const nx = P.nx, nz = P.nz, va = -(ax * nx + az * nz), vb = bx * nx + bz * nz, nose = (v, k) => (k * (nx * Math.sin(v.yaw) + nz * Math.cos(v.yaw)) < -0.64 ? 1 : 0.5);
+    const D = (j - 1.5) * 1.7, sh = clamp(0.5 + (va - vb) / (2 * j + 0.1)), w = 2 / (a.im + b.im); this.hurt(B, D * A.kit.ram * w * b.im * (0.35 + sh * nose(a, 1)), A); this.hurt(A, D * B.kit.ram * w * a.im * (0.35 + (1 - sh) * nose(b, -1)), B);
+    for (let i = 0; i < Math.min(12, j); i++) this.sparks.emit(P.x, 0.6, P.z, (Math.random() - 0.5) * 10, 2 + Math.random() * 4, (Math.random() - 0.5) * 10, 0.07, 1, 0.45); this.x.sound.thump(clamp(j / 14) * clamp(1 - Math.hypot(a.x - this.me.v.x, a.z - this.me.v.z) / 60));
   }
   update(dt, fire, clock) {
     const S = this.x, F = this.f, me = this.me; if (this.count > 0) { const a = Math.ceil(this.count); this.count -= dt; const b = Math.ceil(this.count); if (a !== b) { S.flash(b > 0 ? String(b) : 'Fight!', 0.9); S.sound.beep(b > 0 ? 440 : 880, 0.2); } } else if (!this.over) this.left -= dt; this.firing = fire;
@@ -170,9 +174,9 @@ export class Demolition {
       else { if (f.hp < f.kit.hp * 0.4 && Math.random() < dt * 14) this.smoke.emit(v.x + Math.sin(v.yaw) * 1.3, v.y + 0.9, v.z + Math.cos(v.yaw) * 1.3, v.vx * 0.3, 1.6, v.vz * 0.3, 0.6, 0.4, 1.2);
         for (const p of this.picks) if (p.t <= 0 && Math.hypot(p.x - v.x, p.z - v.z) < 2.7) { if (p.k === 'fix' && f.hp >= f.kit.hp) continue; p.t = 11; f.goal = null; if (p.k === 'fix') { f.hp = Math.min(f.kit.hp, f.hp + 60); if (f.hp > f.kit.hp * 0.9) f.car.repair(); } else { f.ammo[p.k] = Math.min(WEAPONS[p.k].ammo * 2, f.ammo[p.k] + WEAPONS[p.k].ammo); f.cur = p.k; } if (!f.ai) { S.flash(WEAPONS[p.k].name, 0.9); S.sound.beep(740, 0.12); } } }
       if (f.ai) { this.think(f, dt); f.acc = Math.min(f.acc + dt, 0.1); while (f.acc >= 1 / 120) { f.acc -= 1 / 120; v.step(1 / 120, f.ctl); } }
-      for (const h of v.hits) { if (h[4] > 6) this.hurt(f, (h[4] - 6) * 1.4, null); if (f.ai) S.crumple(f.car, v.yaw, ...h); } if (f.ai) { v.hits.length = 0; v.bump = v.landed = 0; }
+      for (const h of v.hits) { if (h[5] && h[4] > 6) this.hurt(f, (h[4] - 6) * 1.4, null); if (f.ai) S.crumple(f.car, v.yaw, ...h); } if (f.ai) { v.hits.length = 0; v.bump = v.landed = 0; }
     }
-    for (let i = 0; i < F.length; i++) for (let j = i + 1; j < F.length; j++) this.collide(F[i], F[j]);
+    for (let i = 0; i < F.length; i++) for (let j = i + 1; j < F.length; j++) this.collide(F[i], F[j], dt);
     if (fire && !this.over) this.shoot(me);
     let ch = false; for (const b of this.w.barrels) { if (b.bang && b.live) { b.live = b.bang = false; b.t = 18; b.hp = 5; ch = true; this.boom(b.x, 0.6, b.z, b.by || null, 0.85); b.by = null; } else if (!b.live && (b.t -= dt) <= 0 && F.every((f) => Math.hypot(f.v.x - b.x, f.v.z - b.z) > 6)) { b.live = true; b.bang = false; ch = true; } } if (ch) this.barrelMx();
     for (const m of this.rockets) { m.t -= dt; if (m.tgt && !m.tgt.dead) m.yaw += clamp(wrapA(Math.atan2(m.tgt.v.x - m.x, m.tgt.v.z - m.z) - m.yaw), -2 * dt, 2 * dt); m.y = lerp(m.y, 0.8, Math.min(1, dt * 3)); const dx = Math.sin(m.yaw), dz = Math.cos(m.yaw), n = 3; for (let i = 0; i < n && m.t > 0; i++) { m.x += (dx * 52 * dt) / n; m.z += (dz * 52 * dt) / n; if (this.w.inBuilding(m.x, m.z, 0.2)) { m.t = -1; this.boom(m.x - dx * 0.8, m.y, m.z - dz * 0.8, m.by, 0.9); } else for (const f of F) if (f !== m.by && !f.dead && Math.hypot(f.v.x - m.x, f.v.z - m.z) < 1.7) { m.t = -1; this.boom(m.x, m.y, m.z, m.by); break; } } if (m.t > 0) { this.smoke.emit(m.x - dx * 0.6, m.y, m.z - dz * 0.6, 0, 0.3, 0, 0.32, 0.4, 0.9); this.fire.emit(m.x - dx * 0.5, m.y, m.z - dz * 0.5, -dx * 6, 0, -dz * 6, 0.3, 0.9, 0.1); } } this.rockets = this.rockets.filter((m) => m.t > 0);

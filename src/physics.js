@@ -2,6 +2,7 @@
 // the driven wheels through the gearbox; the car only moves by what the tyres pass to the ground, so launches, gear
 // changes, wheelspin, locked brakes, dive and lean all follow from forces. Forces are kept per kilogram of car.
 import { clamp, lerp } from './noise.js';
+import { MU, P, Q, boxBox, boxLine, boxRing, boxRound, carCar, shear, strike } from './contact.js';
 const G = 9.81, RHO = 0.6, GRIP = [1.08, 0.72, 0.36, 0.5], DRAG = [0, 0.35, 0.1, 0.9], RPM = 60 / (2 * Math.PI), IW = 1.5; // RHO: half the air density; IW: one wheel's inertia
 const AP = [0.222, 0.17], KP = 0.115; // slip angle (rad; front, rear) and slip ratio at which a tyre grips best. Wider rear tyres are stiffer: that is what keeps a car straight at speed
 const tyre = (s) => Math.sin(1.45 * Math.atan(1.886 * s)); // grip against combined slip: 1 at the peak, then fading
@@ -29,11 +30,11 @@ export function bench(s) {
   return (d.bench = { t100: t, stop: v.z - z, top: d.top * 3.6, hp: d.hp });
 }
 export class Vehicle {
-  constructor(spec, world) { this.hits = []; this.w = world; this.abs = this.tc = true; this.manual = false; this.wh = [0, 1, 2, 3].map(() => ({ h: 0, c: 0, n: 0, surf: 0, x: 0, z: 0, off: 0, slip: 0, om: 0, rot: 0, k: 0 })); this.setSpec(spec); this.reset(0, 0, 0); }
-  setSpec(s) { this.s = s; const d = (this.d = derive(s)); this.a = d.a; this.b = d.b; this.tr = s.W / 2 - s.tw / 2 - 0.02; if (this.g > s.gears.length) this.g = s.gears.length; }
+  constructor(spec, world) { this.hits = []; this.nl = []; this.nc = 0; this.w = world; this.abs = this.tc = true; this.manual = false; this.wh = [0, 1, 2, 3].map(() => ({ h: 0, c: 0, n: 0, surf: 0, x: 0, z: 0, off: 0, slip: 0, om: 0, rot: 0, k: 0 })); this.setSpec(spec); this.reset(0, 0, 0); }
+  setSpec(s) { this.s = s; const d = (this.d = derive(s)); this.a = d.a; this.b = d.b; this.tr = s.W / 2 - s.tw / 2 - 0.02; this.im = 1 / s.mass; this.iI = 1 / (s.mass * d.kz); this.hl = s.L / 2; this.hw = s.W / 2; this.tall = s.H * 0.8; if (this.g > s.gears.length) this.g = s.gears.length; }
   reset(x, z, yaw) {
     this.x = x; this.z = z; this.yaw = yaw; this.vx = this.vz = this.vy = this.r = this.steer = 0; this.y = this.w.ground(x, z, o).h; this.surf = o.surf; this.rd = o.rd; const d = this.d;
-    this.speed = this.braking = this.vF = this.vS = this.slip = this.wspin = this.ax = this.ay = this.vp = this.vr = 0; this.air = false; this.bump = 0; this.g = this.gear = 1; this.rpm = this.s.idle / d.red; this.erpm = this.s.idle; this.landed = 0; this.wheelRot = 0; this.airT = 0; this.shiftT = this.hold = 0; this.want = 0; this.fresh = true;
+    this.speed = this.braking = this.vF = this.vS = this.slip = this.wspin = this.ax = this.ay = this.vp = this.vr = 0; this.air = false; this.bump = 0; this.g = this.gear = 1; this.rpm = this.s.idle / d.red; this.erpm = this.s.idle; this.landed = 0; this.wheelRot = 0; this.airT = 0; this.shiftT = this.hold = 0; this.want = 0; this.fresh = true; this.gx = 1e9; this.gz = this.crushed = 0;
     const sy = Math.sin(yaw), cy = Math.cos(yaw); this.wh.forEach((w, i) => { const f = i < 2 ? 0 : 1, lz = f ? -this.b : this.a, lx = i % 2 ? -this.tr : this.tr; w.h = this.w.ground(x + sy * lz + cy * lx, z + cy * lz - sy * lx, o).h; w.c = d.sag[f]; w.n = d.n0[f]; w.off = w.slip = w.om = w.k = 0; });
     const h = this.wh.map((w) => w.h); this.pitch = Math.atan((h[0] + h[1] - h[2] - h[3]) / 2 / this.s.wb); this.y = (h[2] + h[3]) / 2 + Math.sin(this.pitch) * this.b; this.roll = Math.atan((h[0] + h[2] - h[1] - h[3]) / 2 / (2 * this.tr));
   }
@@ -106,8 +107,9 @@ export class Vehicle {
       const tx = ax, ty = ay, gr = clamp((W[0].h + W[1].h - W[2].h - W[3].h) / 2 / s.wb, -0.6, 0.6), bk = clamp((W[0].h + W[2].h - W[1].h - W[3].h) / 2 / (2 * tr), -0.6, 0.6);
       ax -= Math.sign(vF) * Math.min(Math.abs(vF) * 4, s.crr * G + DRAG[this.surf] + (RHO * s.cda * vF * vF) / s.mass) + G * gr * 0.95; ay -= G * bk * 0.5; if (this.surf === 1) ax -= vF * 0.055; if (this.surf === 3) ax -= vF * Math.abs(vF) * 0.014 + vF * 0.1;
       vF += ax * dt; vS += ay * dt; this.r = (this.r + ar * dt) * Math.exp(-1.5 * dt);
-      const slow = clamp(1 - (sp - 1.5) / 4); if (slow > 0) { this.r = lerp(this.r, (vF * Math.tan(this.steer)) / s.wb, slow * Math.min(1, dt * 25)); vS *= Math.exp(-slow * 14 * dt); }
-      if (!c.throttle && !c.brake && Math.abs(vF) < 0.4) { vF *= 0.9; vS *= 0.9; this.r *= 0.9; if (Math.abs(vF) < 0.05) vF = 0; }
+      const slow = clamp(1 - (sp - 1.5) / 4); if (slow > 0) { // at walking pace the wheels simply roll where they point, unless the car has been knocked harder than its tyres can hold
+        const hold = GRIP[this.surf] * s.grip * G * dt * 1.5, dr = (hold * s.wb) / 2 / d.kz; this.r += clamp(((vF * Math.tan(this.steer)) / s.wb - this.r) * slow * Math.min(1, dt * 25), -dr, dr); vS -= clamp(vS * (1 - Math.exp(-slow * 14 * dt)), -hold, hold); }
+      if (!c.throttle && !c.brake && Math.abs(vF) < 0.4 && Math.abs(vS) < 0.6) { vF *= 0.9; vS *= 0.9; this.r *= 0.9; if (Math.abs(vF) < 0.05) vF = 0; }
       // weight transfer: tyre forces act at the ground, the mass sits above it
       tp += s.cg * clamp(tx, -14, 14); tl += s.cg * clamp(ty, -14, 14);
       this.ax = lerp(this.ax, clamp(ax, -14, 14), 0.06); this.ay = lerp(this.ay, clamp(ay, -14, 14), 0.06); this.slip = sp > 3 ? Math.abs(aR) : 0;
@@ -120,20 +122,39 @@ export class Vehicle {
     this.vp = clamp(this.vp, -4, 4); this.vr = clamp(this.vr, -5, 5); this.pitch = clamp(this.pitch + this.vp * dt, -0.7, 0.7); this.roll = clamp(this.roll + this.vr * dt, -0.7, 0.7);
     const base = (W[0].h + W[1].h + W[2].h + W[3].h) / 4 + ((this.b - this.a) / 2) * -Math.sin(this.pitch); if (this.y < base - 0.16) { this.y = base - 0.16; if (this.vy < 0) this.vy = 0; } // bump stops
     this.vF = vF; this.vS = vS; this.speed = sp; this.yaw += this.r * dt; this.x += this.vx * dt; this.z += this.vz * dt; for (const w of W) w.rot = (w.rot + w.om * dt) % 6.283185; this.wheelRot = W[2].rot;
-    this.collide(sy, cy);
+    this.collide(dt);
     const e = this.w.arena ? 0 : Math.hypot(this.x, this.z); if (e > 1960) { this.vx -= (this.x / e) * (e - 1960) * 0.5 * dt; this.vz -= (this.z / e) * (e - 1960) * 0.5 * dt; }
     this.rpm = clamp(this.erpm / d.red, 0.08, 1);
   }
-  collide(sy, cy) {
-    for (const q of [1.45, -1.45]) this.w.hit(this.x + sy * q, this.z + cy * q, 0.9, (t, dx, dz, d, R) => {
-      if (t.b && this.speed > t.b.need && this.w.smash) { if (this.y > t.y + t.b.k.h) return; const v = this.speed; this.w.smash(t, this, dx / d, dz / d); this.vx *= 1 - t.b.slow; this.vz *= 1 - t.b.slow; if (t.b.k.hard) { const nx = dx / d, nz = dz / d; this.bump = Math.max(this.bump, t.b.k.hard * Math.min(1, v / 26)); this.hits.push([sy * q - nx * 0.95, cy * q - nz * 0.95, nx, nz, v * t.b.k.hard * 0.6, 1]); } return; }
-      if (this.y > t.y + (t.type === 2 ? t.s * 0.7 : 6)) return;
-      const nx = dx / d, nz = dz / d; this.x += nx * (R - d); this.z += nz * (R - d); const v = this.impulse(nx, nz, q, t.type === 8 ? 0.12 : 0.28, sy, cy); if (v > 1.5) this.hits.push([sy * q - nx * 0.95, cy * q - nz * 0.95, nx, nz, v, 1]);
-    });
+  // Everything solid near the car. The list is gathered every few metres, not every step.
+  collide(dt) {
+    const w = this.w; if (!w.near) return; const X = this.x - this.gx, Z = this.z - this.gz; if (X * X + Z * Z > 9 || this.nr !== w.rev) { this.gx = this.x; this.gz = this.z; this.nr = w.rev; this.nc = w.near(this.x, this.z, this.hl + this.hw + 3.5, this.nl); } if (!this.nc) return;
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), hl = this.hl, hw = this.hw;
+    for (let i = 0; i < this.nc; i++) {
+      const t = this.nl[i], k = t.type; if (k === 11) { if (carCar(this, t, dt)) t.awake = true; continue; } // a parked car
+      if (k === 8) { if (this.y > t.y + t.tall || !boxBox(this.x, this.z, s, c, hl, hw, t.x, t.z, 0, 1, t.hl, t.hw, this.vx, this.vz, dt)) continue; this.block(MU.wall, 1, s, c); }
+      else if (k === 10) { if (this.y > t.y + t.tall || !boxLine(this.x, this.z, s, c, hl, hw, t, t.out)) continue; if (t.give) this.rail(t, dt, s, c); else this.block(MU.wall, 1, s, c); }
+      else if (k === 12) { if (boxRing(this.x, this.z, s, c, hl, hw, t.x, t.z, t.R)) this.block(MU.wall, 1, s, c); }
+      else if (k === 13) { if (t.live && boxRound(this.x, this.z, s, c, hl, hw, t.x, t.z, 0.42, this.vx, this.vz, dt)) t.bang = true; }
+      else if (k === 14) { // a ramp is a wall wherever its edge stands higher than a wheel can climb
+        if (!boxBox(this.x, this.z, s, c, hl, hw, t.x, t.z, t.s, t.c, t.L / 2, t.w / 2, this.vx, this.vz, dt)) continue; const f = clamp(((P.x - t.x) * t.s + (P.z - t.z) * t.c) / t.L + 0.5), low = this.y + ((P.x - this.x) * s + (P.z - this.z) * c) * Math.sin(this.pitch); if (t.y + f * t.h - low > 0.45) this.block(MU.wall, 1, s, c); }
+      else { // trees, rocks, posts and street furniture
+        const b = t.b; if (b && !b.on || this.y > t.y + (b ? b.k.h : k === 2 ? t.s * 0.7 : 6) || !boxRound(this.x, this.z, s, c, hl, hw, t.x, t.z, t.r, this.vx, this.vz, dt)) continue;
+        if (b && w.smash && shear(this, b.k.mass, b.k.fix)) { w.smash(t, this, P.nx, P.nz); this.took(P.nx, P.nz, Q.jn, Q.crush * 0.4, 1, s, c); } else this.block(MU.tree, t.r < 0.7 ? 2 : 1, s, c);
+      }
+    }
   }
-  impulse(nx, nz, q, rest, sy, cy, rvx = 0, rvz = 0) {
-    const vn = (this.vx - rvx) * nx + (this.vz - rvz) * nz; if (vn >= 0) return 0;
-    this.vx -= nx * vn * (1 + rest); this.vz -= nz * vn * (1 + rest); const rub = 1 - Math.min(0.04, -vn * 0.012); this.vx *= rub; this.vz *= rub;
-    const side = nx * cy - nz * sy; this.r = clamp(this.r + side * q * -vn * 0.09, -3, 3); this.vp += (nx * sy + nz * cy) * -vn * 0.05 * -1; this.vr += side * vn * 0.05; this.bump = Math.max(this.bump, Math.min(1, -vn / 16)); return -vn;
+  block(mu, kind, s, c) { const nx = P.nx, nz = P.nz; if (strike(this, null, 1, mu)) this.took(nx, nz, Q.jn, Q.crush + Q.rub * 0.1, kind, s, c); this.x += nx * Math.max(0, P.d - 0.003); this.z += nz * Math.max(0, P.d - 0.003); }
+  // A guardrail bends: its posts give way at `give` newtons, so it stops a car over the distance it is pushed back and takes most of the energy
+  rail(t, dt, s, c) {
+    const side = P.nx * t.nx + P.nz * t.nz > 0 ? 1 : -1, d = P.d, stiff = t.out * -side >= t.max; if (stiff) { this.block(MU.rail, 0, s, c); return; }
+    if (strike(this, null, 0.5, MU.rail, t.give * dt)) this.took(P.nx, P.nz, Q.jn, Q.crush * 0.3 + Q.rub * 0.1, 0, s, c); const o = t.out, k = Q.jn >= t.give * dt * 0.99 ? d : 0; if (k > 0) { t.out = clamp(o - side * k, -t.max, t.max); t.bent = true; } const r = d - Math.abs(t.out - o); this.x += P.nx * r; this.z += P.nz * r;
+  }
+  // What a blow does to this car: jolts the body on its springs, drags the wheels to the new speed and leaves a mark for the bodywork.
+  // Marks: [offset x, z, push direction x, z, speed of the same crash into a wall, kind: 0 car or rail, 1 wall, 2 trunk or post]
+  took(nx, nz, j, E, kind, s, c) {
+    const dv = j * this.im, nf = nx * s + nz * c, nl = nx * c - nz * s, d = this.d, low = this.s.cg - 0.4; this.bump = Math.max(this.bump, Math.min(1, dv / 16)); this.r = clamp(this.r, -6, 6);
+    this.vp = clamp(this.vp + (nf * dv * low) / d.kp, -1.2, 1.2); this.vr = clamp(this.vr + (nl * dv * low) / d.kr, -1.2, 1.2); if (Math.abs(nf * dv) > 1.5) for (const w of this.wh) w.om += (nf * dv) / this.s.R;
+    this.crushed += E; if (E > 1500) this.hits.push([P.x - this.x, P.z - this.z, nx, nz, Math.sqrt(2 * E * this.im), kind]);
   }
 }
