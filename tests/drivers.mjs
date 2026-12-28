@@ -62,7 +62,8 @@ if (want('basics')) {
   const v0 = speeds(flat, world, 0.8, 90)[50]; ok('level bend of 100 m radius: v = sqrt(mu g R)', Math.abs(v0 - Math.sqrt(0.8 * 9.81 * 100)) < 0.1, `${n(v0 * 3.6)} km/h`);
   flat.shape.kv.fill(-0.004); const v1 = speeds(flat, world, 0.8, 90)[50]; flat.shape.kv.fill(0.004); const v2 = speeds(flat, world, 0.8, 90)[50]; ok('the same bend is taken slower over a crest and faster through a dip', v1 < v0 * 0.9 && v2 > v0 * 1.1, `${n(v1 * 3.6)} and ${n(v2 * 3.6)} km/h`);
   const c = signal; let clash = 0, both = 0; for (let t = 0; t < 24; t += 0.1) for (let k = 0; k < 30; k++) { const a = c(k, false, t), b = c(k, true, t); if (a && b) clash++; if (a === 2 || b === 2) both++; } ok('crossing streets never have a green or amber light together, and both get their turn', !clash && both > 0, `${clash} clashes`);
-  const stops = stopsOf(world.paths.city, 1); ok('the city circuit knows where its lights are', stops.length > 8, `${stops.length} stop lines`);
+  const stops = stopsOf(world.paths.city, 1); ok('east-west streets obey the big lamps, which face them', stops.every((q) => { const y = world.paths.city.at(q.s, {}).yaw; return q.across === Math.abs(Math.sin(y)) < 0.7; }));
+  ok('the city circuit knows where its lights are', stops.length > 8, `${stops.length} stop lines`);
 }
 if (want('recovery')) {
   // ---- knocked about: every car is thrown sideways, backwards or off the road and has to get going again by itself

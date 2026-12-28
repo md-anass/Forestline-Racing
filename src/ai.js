@@ -12,7 +12,7 @@ export const LEVELS = { easy: { name: 'Easy', skill: 0.9, power: 0.9, band: [0.8
 // Rivals keep their own engine, gearbox, weight and suspension. For a close race their power is moved towards 380 hp per tonne and they share one tyre.
 export const rival = (s, k = 1) => ({ ...s, power: lerp(1, 0.38 / (derive(s).hp / s.mass), 0.6) * k, grip: 1.16, ice: 1.3, awd: 0.4, drift: 0.8 });
 
-// ---- traffic lights. The lamps hang over the streets that run north-south; the cross streets go while those are red.
+// ---- traffic lights. The big lamps on the arms face the streets that run east-west; `across` is the north-south street, which goes while those are red (small lamps on the masts).
 export const PHASE = 1.5; // seconds per step, eight steps to a cycle: four red, three green, one amber
 export const signal = (k, across, t) => { const s = (Math.floor(t / PHASE) + k * 3) % 8; return across ? (s < 3 ? 2 : s < 4 ? 1 : 0) : s < 4 ? 0 : s < 7 ? 2 : 1; }; // 0 red, 1 amber, 2 green
 // Where a path has to stop for a light: just short of every junction it runs through
@@ -20,7 +20,7 @@ export function stopsOf(p, dir) {
   const key = dir < 0 ? 'stopsB' : 'stopsF'; if (p[key]) return p[key]; const S = [];
   for (let i = 0; i <= CITY.nx; i++) for (let j = 0; j <= CITY.nz; j++) {
     const x = CITY.gx + i * CITY.pitch, z = CITY.gz + j * CITY.pitch; let inside = false;
-    for (let q = 0, a = dir > 0 ? 0 : p.n - 1; q < p.n + 6; q++, a += dir) { const k = p.i(a), dx = p.p[k * 2] - x, dz = p.p[k * 2 + 1] - z, on = Math.abs(dx) < 13 && Math.abs(dz) < 13; if (on && !inside && q) { const y = p.yaw[k], across = Math.abs(Math.sin(y)) > 0.7; S.push({ s: k * p.step, k: i * (CITY.nz + 1) + j, across }); } inside = on; }
+    for (let q = 0, a = dir > 0 ? 0 : p.n - 1; q < p.n + 6; q++, a += dir) { const k = p.i(a), dx = p.p[k * 2] - x, dz = p.p[k * 2 + 1] - z, on = Math.abs(dx) < 13 && Math.abs(dz) < 13; if (on && !inside && q) { const y = p.yaw[k], across = Math.abs(Math.sin(y)) < 0.7; S.push({ s: k * p.step, k: i * (CITY.nz + 1) + j, across }); } inside = on; }
   }
   return (p[key] = S.sort((a, b) => a.s - b.s).filter((q, i, A) => !i || q.s - A[i - 1].s > 1));
 }
