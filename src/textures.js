@@ -134,10 +134,10 @@ function bough() {
   return canvasTex(c);
 }
 function puff() {
-  const s = 64, d = new Uint8Array(s * s * 4);
+  const s = 128, d = new Uint8Array(s * s * 4); // thin, ragged wisps rather than a ball, so many of them blend into one cloud
   for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-    const r = Math.hypot(x - 31.5, y - 31.5) / 32, n = N.fbm(x / 14, y / 14, 4);
-    const a = clamp(smooth(1, 0.15, r + n * 0.45)), o = (y * s + x) * 4;
+    const r = Math.hypot(x - 63.5, y - 63.5) / 64, n = N.fbm(x / 30, y / 30, 5), m = N.fbm(x / 13 + 40, y / 13, 3);
+    const a = clamp(smooth(0.98, 0.0, r + n * 0.42) * (0.72 + m * 0.75)) * smooth(1, 0.82, r), o = (y * s + x) * 4;
     d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = a * 255;
   }
   const t = tex(d, s, s); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;

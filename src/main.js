@@ -8,13 +8,14 @@ import { makeTextures } from './textures.js';
 import { World } from './world.js';
 import { Lakes, Terrain } from './terrain.js';
 import { Forest, props } from './forest.js';
+import { Glow } from './glow.js';
 import { City } from './city.js';
 import { Props } from './props.js';
 import { Floes, Ripples } from './water.js';
 import { clamp, lerp, rng } from './noise.js';
 import { CarReflections } from './reflect.js';
 import { Sky, TIMES } from './sky.js';
-import { Snowfall, Spray, Tracks } from './particles.js';
+import { Snowfall, Spray, Tracks, Chips } from './particles.js';
 import { Post } from './post.js';
 import { Breaks } from './breaks.js';
 import { Demolition } from './arena.js';
@@ -53,11 +54,11 @@ export async function init() {
   game.sky = new Sky(game.R, game.scene); game.sun = new THREE.DirectionalLight(0xffffff, 3); game.sun.castShadow = true; game.sun.shadow.mapSize.set(game.q.shadow, game.q.shadow); game.sun.shadow.bias = -0.0012; game.sun.shadow.normalBias = 0.05;
   const s = (game.sun.userData.ext = game.qk === 'low' ? 48 : 64); Object.assign(game.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 420 }); game.scene.add(game.sun, game.sun.target);
   game.R.shadowMap.enabled = true; game.R.shadowMap.type = THREE.PCFSoftShadowMap; game.R.shadowMap.autoUpdate = false;
-  game.spot = new THREE.SpotLight(0xf2f0e6, 0, 130, 0.6, 0.8, 1.15); game.scene.add(game.spot, game.spot.target);
+  game.spot = new THREE.SpotLight(0xf2f0e6, 0, 120, 0.7, 0.9, 0.55); game.scene.add(game.spot, game.spot.target);
   game.snow = new Snowfall(game.scene, game.q.snow); game.spray = new Spray(game.scene, game.T.puff, game.qk === 'low' ? 220 : 420); game.tracks = new Tracks(game.scene); game.post = new Post(game.R, game.q);
   G.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: game.T.blob, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 12); G.blob.frustumCulled = false; G.blob.renderOrder = 54; G.blob.count = 0; game.scene.add(G.blob);
-  G.gates = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.13, 3.4, 8).translate(0, 1.7, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.5, 0.15) }), 120); G.gates.count = 0; G.gates.frustumCulled = false; game.scene.add(G.gates);
-  G.arch = arch(); G.arch.visible = false; game.scene.add(G.arch); G.brk = new Breaks(game.scene, game.world, G.city, G.props, G.gates, { spray: game.spray, sound, eye: () => game.cam.position }); G.solids = new Solids(game.scene, game.world, G.props.parked); G.debris = new Debris(game.scene); G.cull = new Cull(game.scene.children, 95, game.q.see); const br = G.brk.reset.bind(G.brk); G.brk.reset = () => { br(); G.solids.reset(); G.debris.clear(); };
+  G.gates = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.13, 3.4, 8).translate(0, 1.7, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 0.5, 0.06) }), 120); G.gates.count = 0; G.gates.frustumCulled = false; game.scene.add(G.gates);
+  G.arch = arch(); G.arch.visible = false; game.scene.add(G.arch); G.brk = new Breaks(game.scene, game.world, G.city, G.props, G.gates, { spray: game.spray, sound, eye: () => game.cam.position }); G.solids = new Solids(game.scene, game.world, G.props.parked); G.debris = new Debris(game.scene); G.glow = new Glow(game.scene); G.chips = new Chips(game.scene); G.cull = new Cull(game.scene.children, 95, game.q.see); const br = G.brk.reset.bind(G.brk); G.brk.reset = () => { br(); G.solids.reset(); G.debris.clear(); G.chips.clear(); };
   game.demo = new Demolition({ scene: game.scene, T: game.T, U, CARS, COLORS, makeCar, Vehicle, poseV, crumple, sound, flash, shake: (v) => { game.shake = Math.max(game.shake, v); }, snap: () => { G.snapCam = true; game.tracks.clear(); }, done: demoDone });
   await step('Opening the garage', 0.86); game.garage = new Garage(game.R, game.scene, game.T, ORDER, (i) => makeCar(CARS[i], CARS[i].color, { fancy: game.q.fancy }));
   game.carI = clamp(store.car | 0, 0, CARS.length - 1); game.colI = store.color ?? -1; game.time = TIMES[store.time] ? store.time : 'dawn';
@@ -89,7 +90,7 @@ export function floodlit() { if (TIMES[game.time].night > 0.5) game.scene.enviro
 export function resize() {
   const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, game.qk === 'ultra' ? 2 : 1); game.R.setPixelRatio(pr); game.R.setSize(w, h, false); game.cam.aspect = w / h; game.cam.updateProjectionMatrix(); scaleTo(game.dyn);
 }
-export function scaleTo(d) { game.dyn = d; const w = game.R.domElement.width * game.q.scale * d, h = game.R.domElement.height * game.q.scale * d; game.post.resize(w, h, game.q.samples); game.lakes.resize(game.R.domElement.width * game.q.refl, game.R.domElement.height * game.q.refl); game.snow.m.uniforms.h.value = game.spray.m.uniforms.h.value = h; game.demo && game.demo.scale(h); }
+export function scaleTo(d) { game.dyn = d; const w = game.R.domElement.width * game.q.scale * d, h = game.R.domElement.height * game.q.scale * d; game.post.resize(w, h, game.q.samples); game.lakes.resize(game.R.domElement.width * game.q.refl, game.R.domElement.height * game.q.refl); game.snow.m.uniforms.h.value = game.spray.m.uniforms.h.value = G.glow.mat.uniforms.h.value = h; game.demo && game.demo.scale(h); }
 export function loop(t) { requestAnimationFrame(loop); frame(t); }
 export function frame(now, warm) {
   let dt = warm ? 0.016 : Math.min(0.1, Math.max(0.001, (now - game.last) / 1000)); const real = warm ? dt : Math.min(1, Math.max(0.001, (now - game.last) / 1000)); game.histT += real; game.last = now;
@@ -105,8 +106,8 @@ export function frame(now, warm) {
   poseV(game.car, p); if (menu) game.car.wheels[0].rotation.y = game.car.wheels[1].rotation.y = 0.35; const open = game.world === game.openWorld; if (open) G.city.update(game.clock);
   if (dt && !game.world.garage) ripples(dt); if (game.world.garage) game.garage.fill(game.carI); else if (game.world.arena) { game.demo.draw(dt); game.demo.hud(dt, game.cam, $); } else { G.props.update(game.clock); G.brk.update(dt, p.x, p.z); G.solids.update(); G.floes.update(p, game.clock, dt, G.rip); }
   game.car.M.tail.emissiveIntensity = ctl.brake || ctl.hand ? 6 : 1; game.car.M.head.emissiveIntensity = G.lamp ? 10 : 3.5;
-  G.debris.update(dt, game.world); camera(dt || 0.0001, menu); game.spray.update(dt);
-  const fx2 = Math.sin(p.yaw), fz = Math.cos(p.yaw); game.spot.position.set(p.x + fx2 * 1.2, p.y + 1.25, p.z + fz * 1.2); game.spot.target.position.set(p.x + fx2 * 24, p.y - 0.6 + Math.sin(p.pitch) * 23, p.z + fz * 24); game.spot.intensity = G.lamp * 170;
+  G.debris.update(dt, game.world); G.chips.update(dt, game.world); camera(dt || 0.0001, menu); game.spray.update(dt);
+  const fx2 = Math.sin(p.yaw), fz = Math.cos(p.yaw); /* the light sits higher than the lamps do: at bumper height the road would be lit so flat that it stays black */ game.spot.position.set(p.x + fx2 * 1.6, p.y + 3.4, p.z + fz * 1.6); game.spot.target.position.set(p.x + fx2 * 22, p.y - 0.4 + Math.sin(p.pitch) * 21, p.z + fz * 22); game.spot.intensity = G.lamp * 52;
   blobs();
   if (open) { game.terrain.update(game.cam.position.x, game.cam.position.z, game.q.detail, warm ? 400 : 2); game.forest.update(game.cam.position.x, game.cam.position.z, warm); }
   // keep the shadow box ahead of the camera and snapped to whole texels so shadows do not shimmer
@@ -115,9 +116,9 @@ export function frame(now, warm) {
   game.sun.target.position.set(0, 0, 0).addScaledVector(right, a).addScaledVector(up, b).addScaledVector(tmp2, c); game.sun.position.copy(game.sun.target.position).addScaledVector(tmp2, 220); game.R.shadowMap.needsUpdate = !!fx.shadows;
   game.sky.dome.material.uniforms.time.value = game.clock; game.snow.m.uniforms.c.value.copy(game.cam.position); game.snow.o.visible = game.spray.o.visible = !!fx.particles && !game.world.garage;
   game.R.info.reset(); game.scene.updateMatrixWorld(); game.cam.updateMatrixWorld(); game.cam.matrixWorldInverse.copy(game.cam.matrixWorld).invert();
-  if (open) G.cull.update(game.cam); game.lakes.render(game.cam, [game.snow.o, game.spray.o, game.tracks.o, G.blob]); game.R.setRenderTarget(game.post.main); game.R.clear(); game.R.render(game.scene, game.cam);
-  if (game.camMode !== 2 || menu) { if (dynAt.distanceToSquared(game.car.root.position) > 900) G.dyn.full = true; dynAt.copy(game.car.root.position); G.dyn.update(p.x, p.y + 0.8, p.z, [game.car.root, game.snow.o, game.spray.o, game.tracks.o, G.blob], [...game.forest.meshes.flat()]); }
-  const lp = game.spot.position, ld = tmp.copy(game.spot.target.position).sub(lp).normalize(); game.post.render(game.cam, game.sun, G.look || TIMES[game.time], { sunD: G.sunD, time: game.clock, dt: real, lp, ld, lampI: G.lamp * 0.5, speed: menu ? 0 : clamp(p.speed / 90) });
+  if (open) G.cull.update(game.cam); G.glow.update(game.cam, G.lamp, dt, game.world.garage); game.lakes.render(game.cam, [G.glow.o, G.glow.w, game.snow.o, game.spray.o, game.tracks.o, G.blob]); game.R.setRenderTarget(game.post.main); game.R.clear(); game.R.render(game.scene, game.cam);
+  if (game.camMode !== 2 || menu) { if (dynAt.distanceToSquared(game.car.root.position) > 900) G.dyn.full = true; dynAt.copy(game.car.root.position); G.dyn.update(p.x, p.y + 0.8, p.z, [game.car.root, G.glow.o, G.glow.w, game.snow.o, game.spray.o, game.tracks.o, G.blob], [...game.forest.meshes.flat()]); }
+  const lp = tmp2.set(p.x + fx2 * 1.9, p.y + 0.7, p.z + fz * 1.9), ld = tmp.set(p.x + fx2 * 30, p.y + 0.2 + Math.sin(p.pitch) * 28, p.z + fz * 30).sub(lp).normalize(); game.post.render(game.cam, game.sun, G.look || TIMES[game.time], { sunD: G.sunD, time: game.clock, dt: real, lp, ld, lampI: G.lamp * 0.5, speed: menu ? 0 : clamp(p.speed / 90) });
   sound.update(p, ctl.throttle, game.state === 'drive' || game.state === 'count'); if (!menu) hud(dt);
   if (!warm) { game.hist.push(real); if (game.hist.length > 40 || (game.histT > 3 && game.hist.length > 8)) { const m = game.hist.slice().sort((x, y) => x - y)[game.hist.length >> 1]; game.fps = 1 / m; game.hist = []; game.histT = 0; if (document.visibilityState === 'visible' && !G.lock && game.qk !== 'low' && !G.told && (game.slow = m > 1 / 15 ? game.slow + 1 : 0) >= 3) { G.told = true; $('#slow').hidden = false; } $('#fps').textContent = `${Math.round(game.fps)} fps`; if (document.visibilityState === 'visible' && !G.lock) { game.adapt = m > 1 / 28 ? game.adapt - 1 : m < 1 / 50 ? game.adapt + 1 : 0; if (game.adapt <= -2 && game.dyn > 0.6) { scaleTo(Math.max(0.6, game.dyn - 0.12)); game.adapt = 0; } else if (game.adapt >= 5 && game.dyn < 1) { scaleTo(Math.min(1, game.dyn + 0.08)); game.adapt = 0; } } } }
 }

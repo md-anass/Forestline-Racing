@@ -16,23 +16,23 @@ export class Snowfall {
 }
 export class Spray {
   constructor(scene, tex, max = 420) {
-    this.max = max; this.i = 0; this.p = new Float32Array(max * 3); this.d = new Float32Array(max * 3); this.v = new Float32Array(max * 3); this.life = new Float32Array(max); this.ttl = new Float32Array(max).fill(1); this.sz = new Float32Array(max); this.al = new Float32Array(max);
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('d', new THREE.BufferAttribute(this.d, 3));
+    this.max = max; this.i = 0; this.p = new Float32Array(max * 3); this.d = new Float32Array(max * 4); this.v = new Float32Array(max * 3); this.life = new Float32Array(max); this.ttl = new Float32Array(max).fill(1); this.sz = new Float32Array(max); this.al = new Float32Array(max);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('d', new THREE.BufferAttribute(this.d, 4));
     this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: tex }, col: U.uSnowLit, h: { value: 500 } },
-      vertexShader: 'attribute vec3 d; uniform float h; varying float a, r; void main(){ vec4 m = viewMatrix * vec4( position, 1. ); gl_Position = projectionMatrix * m; a = d.y * smoothstep( .6, 2.5, - m.z ); r = d.z; gl_PointSize = d.y <= 0. ? 0. : min( h * d.x / max( - m.z, .5 ), 260. ); }',
-      fragmentShader: 'uniform sampler2D t; uniform vec3 col; varying float a, r; void main(){ vec2 p = gl_PointCoord - .5; float c = cos( r ), s = sin( r ); float k = texture2D( t, vec2( c*p.x - s*p.y, s*p.x + c*p.y ) + .5 ).a; gl_FragColor = vec4( col, k * a ); }' });
+      vertexShader: 'attribute vec4 d; uniform float h; varying float a, r, q; void main(){ q = d.w; vec4 m = viewMatrix * vec4( position, 1. ); gl_Position = projectionMatrix * m; a = d.y * smoothstep( .6, 2.5, - m.z ); r = d.z; gl_PointSize = d.y <= 0. ? 0. : min( h * d.x / max( - m.z, .5 ), 260. ); }',
+      fragmentShader: 'uniform sampler2D t; uniform vec3 col; varying float a, r, q; void main(){ vec2 p = gl_PointCoord - .5; float c = cos( r ), s = sin( r ); float k = texture2D( t, vec2( c*p.x - s*p.y, s*p.x + c*p.y ) + .5 ).a; float l = dot( col, vec3( .3, .59, .11 ) ); vec3 w = mix( mix( vec3( l ), col, .45 ), vec3( l ) * vec3( .74, .76, .8 ), q ); gl_FragColor = vec4( w * ( .92 - p.y * .4 ), k * a ); }' /* q: 0 snow, 1 rubber smoke; the top of a puff catches more light */ });
     this.o = new THREE.Points(g, this.m); this.o.frustumCulled = false; this.o.renderOrder = 61; scene.add(this.o);
   }
-  emit(x, y, z, vx, vy, vz, size, alpha, ttl) {
-    const i = this.i = (this.i + 1) % this.max, o = i * 3; this.p[o] = x; this.p[o + 1] = y; this.p[o + 2] = z; this.v[o] = vx; this.v[o + 1] = vy; this.v[o + 2] = vz;
-    this.life[i] = this.ttl[i] = ttl; this.sz[i] = size; this.al[i] = alpha; this.d[o + 2] = Math.random() * 6.28;
+  emit(x, y, z, vx, vy, vz, size, alpha, ttl, smoke = 0) {
+    const i = this.i = (this.i + 1) % this.max, o = i * 3; this.d[i * 4 + 3] = smoke; this.p[o] = x; this.p[o + 1] = y; this.p[o + 2] = z; this.v[o] = vx; this.v[o + 1] = vy; this.v[o + 2] = vz;
+    this.life[i] = this.ttl[i] = ttl; this.sz[i] = size; this.al[i] = alpha; this.d[i * 4 + 2] = (i * 2.4) % 6.28;
   }
   update(dt) {
     const k = Math.exp(-1.6 * dt);
-    for (let i = 0; i < this.max; i++) { const o = i * 3; if (this.life[i] <= 0) { this.d[o + 1] = 0; continue; }
+    for (let i = 0; i < this.max; i++) { const o = i * 3, q = i * 4, sm = this.d[q + 3]; if (this.life[i] <= 0) { this.d[q + 1] = 0; continue; }
       this.life[i] -= dt; const t = 1 - this.life[i] / this.ttl[i];
-      this.v[o] *= k; this.v[o + 2] *= k; this.v[o + 1] -= (this.g ?? 3.2) * dt; this.p[o] += this.v[o] * dt; this.p[o + 1] += this.v[o + 1] * dt; this.p[o + 2] += this.v[o + 2] * dt;
-      this.d[o] = this.sz[i] * (0.4 + t * 1.9); this.d[o + 1] = this.al[i] * (1 - t) * Math.min(1, t * 12); }
+      this.v[o] *= k; this.v[o + 2] *= k; this.v[o + 1] -= (sm ? 0.25 : this.g ?? 3.2) * dt; if (sm) this.v[o + 1] *= k; this.p[o] += this.v[o] * dt; this.p[o + 1] += this.v[o + 1] * dt; this.p[o + 2] += this.v[o + 2] * dt;
+      this.d[q] = this.sz[i] * (sm ? 0.6 + Math.sqrt(t) * 3.4 : 0.5 + t * 2.3); this.d[q + 1] = this.al[i] * (1 - t) * Math.min(1, t * 12); this.d[q + 2] += dt * (i % 2 ? 0.5 : -0.5); }
     this.o.geometry.attributes.position.needsUpdate = this.o.geometry.attributes.d.needsUpdate = true;
   }
 }
@@ -64,4 +64,17 @@ export class Tracks {
     this.last[k] = e;
   }
   clear() { this.last = []; }
+}
+// Chips of paint and glass that fly off in a crash, bounce once or twice and stay on the road for a few seconds
+const cm = new THREE.Matrix4(), cq = new THREE.Quaternion(), ce = new THREE.Euler(), cp = new THREE.Vector3(), cs = new THREE.Vector3(), cc = new THREE.Color(), GLASS = new THREE.Color(0.55, 0.68, 0.72), BARE = new THREE.Color(0.06, 0.065, 0.07);
+export class Chips {
+  constructor(scene, n = 70) { this.n = n; this.L = []; this.o = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.06), new THREE.MeshLambertMaterial(), n); this.o.setColorAt(0, cc); this.o.frustumCulled = false; this.o.count = 0; scene.add(this.o); }
+  burst(x, y, z, vx, vz, n, paint) { for (let i = 0; i < n; i++) { if (this.L.length >= this.n) this.L.shift(); const r = Math.random; this.L.push({ x, y: y + r() * 0.4, z, vx: vx + (r() - 0.5) * 8, vy: 1.5 + r() * 4, vz: vz + (r() - 0.5) * 8, a: r() * 6, s: 0.5 + r() * 1.1, t: 0, c: i % 3 === 0 ? GLASS : i % 3 === 1 ? BARE : paint.clone() }); } }
+  update(dt, world) {
+    const g = {}; this.L = this.L.filter((q) => (q.t += dt) < 7); this.o.count = this.L.length; this.o.visible = this.L.length > 0; if (!this.L.length) return;
+    this.L.forEach((q, i) => { if (!q.rest) { q.vy -= 9.81 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.a += dt * 14; const h = world.ground(q.x, q.z, g).h + 0.02; if (q.y < h) { q.y = h; q.vy *= -0.35; q.vx *= 0.55; q.vz *= 0.55; if (Math.abs(q.vy) < 0.5) q.rest = true; } }
+      const s = q.s * Math.min(1, (7 - q.t) * 2); this.o.setMatrixAt(i, cm.compose(cp.set(q.x, q.y, q.z), cq.setFromEuler(ce.set(q.a, q.a * 1.7, 0)), cs.set(s, s * 0.35, s * 1.3))); this.o.setColorAt(i, q.c); });
+    this.o.instanceMatrix.needsUpdate = this.o.instanceColor.needsUpdate = true;
+  }
+  clear() { this.L.length = 0; }
 }

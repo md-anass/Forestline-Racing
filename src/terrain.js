@@ -139,7 +139,7 @@ export class Lakes {
           float drift = ( s1.x - .5 ) * .9 + ( s2.x - .5 ) * 1.5 + ( s2.y - .5 ) * 1.2 + ( s4.x - .5 ) * 1.5 + ( s4.y - .5 ) * .8 + ( s3.x - .5 ) * .5 + ( s3.w - .8 ) * .5 - .08;
           gSnow = smoothstep( -.02, .42, drift ); gSnow *= mix( .8, 1., gSnow );
           float crack = smoothstep( .3, .75, a.z ), deep = smoothstep( .3, .8, b.z ) * .5 + smoothstep( .3, .8, c.z ) * .35;
-          vec3 ice = mix( vec3( .014, .034, .044 ), vec3( .055, .115, .138 ), smoothstep( .3, .7, s2.x ) ) + vec3( .085, .155, .18 ) * deep + vec3( .5, .57, .61 ) * crack * .5;
+          vec3 ice = mix( vec3( .014, .034, .044 ), vec3( .06, .105, .12 ), smoothstep( .3, .7, s2.x ) ) + vec3( .085, .155, .18 ) * deep + vec3( .5, .57, .61 ) * crack * .5;
           diffuseColor.rgb = mix( ice, vec3( .84, .89, .95 ), gSnow );
           gRough = mix( a.z * .75, .8, gSnow ); gAO = mix( 1., s3.w, gSnow );
           vec2 nn = mix( ( a.xy - .5 ) * .5 + ( s3.xy - .5 ) * .08, ( s3.xy - .5 ) * 1.2, gSnow ) * smoothstep( 260., 15., dist );

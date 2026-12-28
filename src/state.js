@@ -11,7 +11,7 @@ export const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(
 export const step = (t, p) => { $('#loadtext').textContent = t; $('#loadbar').style.transform = `scaleX(${p})`; return new Promise((r) => setTimeout(r, 20)); };
 export const G = {};
 export const sound = new Sound(), keys = {}, ctl = { throttle: 0, brake: 0, steer: 0, hand: false }, V3 = THREE.Vector3;
-export const camP = new V3(), camT = new V3(), tmp = new V3(), tmp2 = new V3(), fx = { reflections: 1, shadows: 1, sss: 1, normals: 1, particles: 1, ao: 1, vol: 1, blur: 1, bloom: 1, grade: 1, dynamic: 1, ripples: 1 };
+export const camP = new V3(), camT = new V3(), tmp = new V3(), tmp2 = new V3(), fx = { reflections: 1, shadows: 1, sss: 1, normals: 1, particles: 1, ao: 1, vol: 1, blur: 1, bloom: 1, grade: 1, dynamic: 1, ripples: 1, glow: 1 };
 export const ORDER = CARS.map((_, i) => i).sort((a, b) => CLASSES.indexOf(CARS[a].cls) - CLASSES.indexOf(CARS[b].cls) || a - b);
 // `null` here means "set during start-up"
 export const game = {

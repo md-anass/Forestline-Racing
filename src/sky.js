@@ -10,7 +10,7 @@ export const TIMES = {
     grade: { lift: [0.0, 0.002, 0.004], gamma: [1, 1, 1], gain: [1.01, 1.0, 0.995], sat: 1.1, con: 1.06 } },
   dusk: { name: 'Crimson dusk', bright: 0.44, az: 2.5, el: 0.13, sun: [1, 0.5, 0.28], sunI: 4.6, zen: [0.1, 0.13, 0.36], hor: [0.9, 0.46, 0.36], fog: [0.46, 0.36, 0.44], fogSun: [1.1, 0.55, 0.32], fogD: 0.0006, mist: 0.3, env: 0.85, exp: 1.12, cloud: 0.62, night: 0.12, vol: 0.9,
     grade: { lift: [0.004, 0.003, 0.014], gamma: [1.0, 0.99, 1.01], gain: [1.03, 0.99, 0.98], sat: 1.04, con: 1.05 } },
-  night: { name: 'Polar night', az: 0.8, el: 0.5, sun: [0.62, 0.74, 1], sunI: 0.8, zen: [0.007, 0.013, 0.032], hor: [0.032, 0.06, 0.1], fog: [0.026, 0.045, 0.072], fogSun: [0.05, 0.075, 0.11], fogD: 0.0006, mist: 0.25, env: 1.0, exp: 1.85, cloud: 0.25, night: 1, vol: 0.45,
+  night: { name: 'Polar night', az: 0.8, el: 0.5, sun: [0.62, 0.74, 1], sunI: 0.8, zen: [0.007, 0.013, 0.032], hor: [0.032, 0.06, 0.1], fog: [0.026, 0.045, 0.072], fogSun: [0.05, 0.075, 0.11], fogD: 0.0006, mist: 0.25, env: 1.25, exp: 1.85, cloud: 0.25, night: 1, vol: 0.45,
     grade: { lift: [0.0, 0.004, 0.01], gamma: [1.0, 1.0, 1.02], gain: [0.98, 1.0, 1.04], sat: 1.0, con: 1.04 } },
 };
 const FSQ = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';

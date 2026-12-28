@@ -34,7 +34,7 @@ export class Breaks {
     const poles = [], o = {}; for (const k of ['loop', 'forest', 'link']) { const p = world.paths[k]; for (let s = 20; s < p.len - 20; s += 30) for (const e of [-7.2, 7.2]) { p.at(s, o); const x = o.x + Math.cos(o.yaw) * e, z = o.z - Math.sin(o.yaw) * e, q = world.roadAt(x, z), t = world.tunnel; if (cityDist(x, z) < 6 || !q || q.d < 6.7 || (q.road === 0 && q.k > t.a - 2 && q.k < t.b + 2)) continue; if (world.ground(x, z, g).surf < 2) poles.push([x, g.h, z, 0]); } }
     put(mergeGeometries([cyl(0.03, 0.035, 1.3, 0.65, 0xe2520f, 6), cyl(0.034, 0.034, 0.22, 1.41, 0xf6f8fa, 6), cyl(0.026, 0.03, 0.38, 1.71, 0xe2520f, 6)]), poles, 'pole', 0.05); this.count = { cones: cones.length, poles: poles.length };
     // ---- sparks
-    const n = 60; this.sp = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.03, 0.16), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1) }), n); this.sp.frustumCulled = false; this.sp.count = 0; scene.add(this.sp); this.s = []; this.sm = n;
+    const n = 60; this.sp = new THREE.InstancedMesh(new THREE.BoxGeometry(0.014, 0.014, 0.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 3.4, 0.9) }), n); this.sp.frustumCulled = false; this.sp.count = 0; scene.add(this.sp); this.s = []; this.sm = n;
   }
   make(kind, x, z, y, parts) {
     const k = KIND[kind], b = { kind, k, x, z, y, on: true, base: null, parts: parts.map(([m, i, flat]) => ({ m, i, flat, a: M4() })) }; b.parts.forEach((p) => p.m.getMatrixAt(p.i, p.a)); b.base = M4().copy(b.parts[0].a); b.inv = M4().copy(b.base).invert(); return b;

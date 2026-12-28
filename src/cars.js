@@ -171,7 +171,7 @@ function wheel(c, hi) {
   const R = c.R, w = c.tw, P = [], col = (g, h) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(h); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); P.push(g); };
   const rr = R * 0.73, V = (x, y) => new THREE.Vector2(x, y), lathe = (p) => new THREE.LatheGeometry(p, hi ? 72 : 26).rotateZ(-Math.PI / 2);
   col(lathe([V(rr, -w / 2), V(R * 0.9, -w / 2 - 0.008), V(R * 0.985, -w * 0.4), V(R, -w * 0.25), V(R, w * 0.25), V(R * 0.985, w * 0.4), V(R * 0.9, w / 2 + 0.008), V(rr, w / 2)]), 0x0b0b0c);
-  const rim = c.rally ? 0xc79a3a : c.rim === 'mesh' || c.rim === 'five' ? 0xb4b9bf : c.rim === 'y' && c.sedan ? 0x8b9198 : 0x3b3e43;
+  const rim = rimColour(c);
   col(lathe([V(rr * 0.9, -w * 0.4), V(rr * 0.93, w * 0.1), V(rr * 0.97, w * 0.42), V(rr * 1.02, w * 0.5), V(rr * 1.0, w * 0.44)]), rim); // barrel
   col(new THREE.CylinderGeometry(rr * 0.74, rr * 0.74, 0.03, 26).rotateZ(Math.PI / 2).translate(w * 0.05, 0, 0), 0x55585c);
   col(new THREE.CylinderGeometry(rr * 0.2, rr * 0.24, 0.07, 14).rotateZ(-Math.PI / 2).translate(w * 0.36, 0, 0), rim);
@@ -199,6 +199,7 @@ function panels(c) {
   g.fillStyle = 'rgba(8,8,10,.85)'; for (const z of [c.cabin[0] + 0.02, c.cabin[3] - 0.05]) g.fillRect(X(z), Y(1.2), 3, Y(0.8) - Y(1.2));
   const t = new THREE.CanvasTexture(cv); t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+export const rimColour = (c) => (c.rally ? 0xc79a3a : c.rim === 'mesh' || c.rim === 'five' ? 0xb4b9bf : c.rim === 'y' && c.sedan ? 0x8b9198 : 0x3b3e43);
 const cache = {};
 // Crash damage: `dmg` is stored per vertex and strips paint to scratched metal, cracks glass and kills lamps
 function damaged(s, key) {
@@ -209,9 +210,10 @@ function damaged(s, key) {
   ` + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
     gD = 0.;
     if( vDmg > .01 ){ float chip = dn( vOP * 26. ) * .6 + dn( vOP * 70. ) * .4, scr = dn( vec3( vOP.x * 9., vOP.y * 150., vOP.z * 9. ) );
-      gD = max( smoothstep( .0, .14, vDmg - chip * 1.15 - .12 ), smoothstep( .74, .84, scr ) * smoothstep( .03, .25, vDmg ) );
-      ${key === 'cglass' ? 'diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .5, .56, .6 ), smoothstep( .68, .8, scr ) * smoothstep( .05, .3, vDmg ) + gD * .3 );'
-      : 'diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( .035 ), vec3( .24, .25, .27 ), dn( vOP * 40. + 7. ) ), gD ) * ( 1. - .35 * vDmg );'} }`)
+      float bare = vDmg - chip * 1.15 - .1, web = smoothstep( .035, .008, abs( dn( vOP * 9. ) - .5 ) ) * smoothstep( .1, .3, vDmg ), rake = smoothstep( .8, .86, dn( vec3( vOP.x * 5. + vOP.y * 60., vOP.y * 95., vOP.z * 5. ) ) ) * smoothstep( .02, .16, vDmg );
+      float primer = smoothstep( -.13, -.03, bare ) * smoothstep( .1, .02, bare ); gD = max( smoothstep( .0, .1, bare ), max( smoothstep( .72, .82, scr ) * smoothstep( .03, .2, vDmg ), rake ) );
+      ${key === 'cglass' ? 'diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .5, .56, .6 ), min( web + smoothstep( .68, .8, scr ) * smoothstep( .05, .3, vDmg ) * .5 + gD * .3, 1. ) );'
+      : 'diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( .06 ), vec3( .34, .35, .37 ), dn( vOP * 40. + 7. ) ), gD ) * ( 1. - .45 * vDmg ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .42, .41, .39 ), primer * .75 );'} }`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix( roughnessFactor, .58, gD );')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= 1. - smoothstep( .25, .5, vDmg );')
     .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat *= 1. - gD;\n#endif');
@@ -245,6 +247,8 @@ function dent(self, px, py, pz, nx, nz, speed, tall) {
     }
     if (touched.size) P.needsUpdate = D.needsUpdate = N.needsUpdate = true;
   }
+  for (const m of self.panels) if (m.userData.own && (m.userData.p === 'head' || m.userData.p === 'tail')) for (const side of [1, -1]) { // a lamp goes out once its glass is crushed
+    const P = m.geometry.attributes.position, D = m.geometry.attributes.dmg; let t = 0, n = 0; for (let i = 0; i < P.count; i += 3) if (m.userData.src.attributes.position.getX(i) * side > 0.3) { t += D.getX(i); n++; } if (n && t / n > 0.36) self.dead[m.userData.p + side] = true; }
   self.damage = Math.min(1, self.damage + hit.E / 9e5); return depth;
 }
 // `mask` writes alpha 0 so the motion blur can leave the player's car sharp
@@ -263,12 +267,15 @@ function shade(c) {
     const W = []; for (const z of [c.wb / 2 + c.off, -c.wb / 2 + c.off]) for (const s of [1, -1]) W.push(plain(new THREE.CylinderGeometry(c.R * 0.95, c.R * 0.95, c.tw * 0.8, 16).rotateZ(Math.PI / 2).translate(s * (c.W / 2 - c.tw / 2 - 0.02), c.R, z).toNonIndexed())); cache[k] = mergeGeometries([g, ...W]); }
   const m = new THREE.Mesh(cache[k], unseen); m.castShadow = true; m.renderOrder = -1; return m;
 }
+export const cars = new Set(); // every car model that is in use
 export function makeCar(c, color, { player = false, fancy = true, hi = false } = {}) {
   const ck = c.id + (hi ? 'H' : ''), g = cache[ck] || (cache[ck] = { ...buildCar(c, hi ? 2 : 1), map: panels(c) }), k = player ? 'P' : 'A';
   const fix = (m, key, ex) => { const f = key === 'cw' ? ex : (s) => { ex && ex(s); damaged(s, key); }; return patch(m, masked(key, f, player), key + k); };
   const flake = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor *= 1. + .25 * smoothstep( 9., 2., length( vViewPosition ) ) * ( fract( sin( dot( floor( vOP * 420. ), vec3( 12.9, 78.2, 37.7 ) ) ) * 4375.5 ) - .5 );'); };
+  // Deeper paint: the base coat darkens towards the edges of the body like real metallic paint, the clear coat on top keeps the shine
+  const coat = (s) => { flake(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', 'float flop = saturate( dot( normal, normalize( vViewPosition ) ) ); diffuseColor.rgb = pow( diffuseColor.rgb, vec3( 1.18 ) ) * mix( .5, .96, flop );\n#include <lights_physical_fragment>'); };
   const M = {
-    paint: fix(fancy ? new THREE.MeshPhysicalMaterial({ color, map: g.map, metalness: 0.45, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color, map: g.map, metalness: 0.4, roughness: 0.25, side: THREE.DoubleSide }), fancy ? 'paintF' : 'paint', flake),
+    paint: fix(fancy ? new THREE.MeshPhysicalMaterial({ color, map: g.map, metalness: 0.52, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ color, map: g.map, metalness: 0.4, roughness: 0.22, side: THREE.DoubleSide }), fancy ? 'paintF' : 'paint', coat),
     accent: fix(new THREE.MeshPhysicalMaterial({ color: c.accent || 0x101214, metalness: 0.5, roughness: 0.38, clearcoat: fancy ? 1 : 0, clearcoatRoughness: 0.05, side: THREE.DoubleSide }), 'accent'),
     caliper: fix(new THREE.MeshStandardMaterial({ color: c.sedan || c.cline ? 0x1a4fb0 : 0xd8b019, roughness: 0.35, metalness: 0.2 }), 'cw', () => {}),
     glass: fix(new THREE.MeshStandardMaterial({ color: 0x07090c, metalness: 0.25, roughness: 0.03, side: THREE.DoubleSide }), 'cglass'),
@@ -286,8 +293,8 @@ export function makeCar(c, color, { player = false, fancy = true, hi = false } =
     sp.add(m); st.add(sp); if (hi) { const q = new THREE.Mesh(g.caliper, M.caliper); if (s < 0) q.scale.x = -1; st.add(q); } st.position.set(s * (c.W / 2 - c.tw / 2 - 0.02), c.R, z); st.userData = { spin: sp, front: z > 0, base: c.R, s, z }; root.add(st); wheels.push(st);
   }
   body.add(shade(c));
-  return { kitMesh: null, spec: c, root, body, wheels, M, panels: panelsM, damage: 0, worst: 0, zones: { front: 0, rear: 0, left: 0, right: 0 }, gone: new Set(), loose: [], vx: 0, vz: 0, dent(...a) { return dent(this, ...a); },
+  const self = { kitMesh: null, dead: {}, spec: c, root, body, wheels, M, panels: panelsM, damage: 0, worst: 0, zones: { front: 0, rear: 0, left: 0, right: 0 }, gone: new Set(), loose: [], vx: 0, vz: 0, dent(...a) { return dent(this, ...a); },
     // distant cars swap to a lighter mesh; dented panels keep their own
     far(on) { if (on === !!this.isFar) return; this.isFar = on; const l = cache[c.id + 'L'] || (cache[c.id + 'L'] = buildCar(c, 0)); for (const m of panelsM) if (!m.userData.own) { if (l[m.userData.p]) m.geometry = on ? l[m.userData.p] : m.userData.src; } },
-    repair() { this.damage = this.worst = 0; this.loose.length = 0; this.gone.clear(); for (const k in this.zones) this.zones[k] = 0; for (const m of panelsM) if (m.userData.own) { m.geometry.dispose(); m.geometry = m.userData.src; m.userData.own = false; } }, dispose() { this.repair(); for (const m in M) M[m].dispose(); root.removeFromParent(); } };
+    repair() { this.dead = {}; this.damage = this.worst = 0; this.loose.length = 0; this.gone.clear(); for (const k in this.zones) this.zones[k] = 0; for (const m of panelsM) if (m.userData.own) { m.geometry.dispose(); m.geometry = m.userData.src; m.userData.own = false; } }, dispose() { cars.delete(this); this.repair(); for (const m in M) M[m].dispose(); root.removeFromParent(); } }; cars.add(self); return self;
 }
