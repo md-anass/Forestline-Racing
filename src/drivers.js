@@ -12,7 +12,7 @@ export class Driver extends Pilot {
   constructor(spec, color, path, s, lat, skill, alat, opt = {}) { const l = LEVELS[store.level] || LEVELS.normal, r = !!opt.race; super(spec, path, s, lat, (alat * skill * (r ? l.skill : 1)) / 9.81, { world: game.openWorld, power: r ? l.power : 1, band: l.band, ...opt }); this.skill = skill; this.car = makeCar(spec, color, { fancy: game.q.fancy }); game.scene.add(this.car.root); }
   // once per frame: dents, lamps and the visible model
   draw() {
-    const h = this.ph, c = this.car; for (const k of h.hits) { crumple(c, h.yaw, ...k); if (this.world.track && k[4] > HARD * 1.1 && !this.wreck) { smash(c, h, k); this.wreck = 2.6; } } h.hits.length = 0; h.bump = h.landed = 0; const d = Math.hypot(this.x - game.cam.position.x, this.z - game.cam.position.z); c.root.visible = d < 900; if (!c.root.visible) return; if (d > 62) c.far(true); else if (d < 52) c.far(false);
+    const h = this.ph, c = this.car; for (const k of h.hits) { crumple(c, h.yaw, ...k); if (this.world.track && k[4] > HARD * 1.1 && !this.wreck) { smash(c, h, k); this.wreck = 2.6; } } h.hits.length = 0; h.bump = h.landed = 0; const d = Math.hypot(this.x - game.cam.position.x, this.z - game.cam.position.z); c.root.visible = d < 900; if (!c.root.visible) return; const L = game.q.lod; if (d > L) c.far(true); else if (d < L * 0.84) c.far(false);
     if (this.far) { const g = this.world.ground(h.x, h.z, this.q).h, g2 = this.world.ground(h.x + Math.sin(h.yaw) * 2, h.z + Math.cos(h.yaw) * 2, this.q).h; pose(c, h.x, g, h.z, h.yaw, Math.atan((g2 - g) / 2), 0, 0, 0, 0); } else poseV(c, h);
     c.M.tail.emissiveIntensity = this.brk ? 5 : 0.8; c.M.head.emissiveIntensity = G.lamp ? 9 : 3;
   }

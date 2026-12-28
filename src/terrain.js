@@ -194,7 +194,7 @@ export class Lakes {
     if (!this.on || cam.position.y < 0.05) return false;
     const d = this.arena ? 1 : this.visible(cam); this.near = d;
     if (d > 1050 || (!this.arena && !this.seen)) return false;
-    if (d > 260 && !this.dirty && this.frame++ % 2) return false;
+    if (d > (this.half || 260) && !this.dirty && this.frame++ % 2) return false;
     this.dirty = false;
     const v = this.cam; v.projectionMatrix.copy(cam.projectionMatrix);
     const e = cam.matrixWorld.elements, pos = new THREE.Vector3(e[12], -e[13], e[14]), look = new THREE.Vector3(e[12] - e[8], -(e[13] - e[9]), e[14] - e[10]);

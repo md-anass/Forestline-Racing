@@ -19,6 +19,7 @@ varying vec2 vUv; uniform vec3 zen, hor, sunC, sunD, fogC; uniform float cloud, 
 float h( vec2 p ){ p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 float n( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f*f*(3.-2.*f); return mix( mix( h(i), h(i+vec2(1,0)), f.x ), mix( h(i+vec2(0,1)), h(i+vec2(1,1)), f.x ), f.y ); }
 float fbm( vec2 p ){ float s = 0., a = .5; for( int i=0;i<6;i++ ){ s += a*n(p); p = mat2(1.6,1.2,-1.2,1.6)*p; a *= .5; } return s; }
+float ring( float x, float k, float y ){ float i = floor( x ), f = fract( x ); f = f*f*(3.-2.*f); return mix( h( vec2( mod( i, k ), y ) ), h( vec2( mod( i + 1., k ), y ) ), f ); } // repeats after k steps, so the sky has no seam
 void main(){
   float ph = ( vUv.x - 0.5 ) * 6.2831853, th = ( vUv.y - 0.5 ) * 3.14159265;
   vec3 d = vec3( cos(th)*cos(ph), sin(th), cos(th)*sin(ph) );
@@ -32,10 +33,10 @@ void main(){
   vec3 lit = mix( hor * .55 + zen * .4, sunC * ( .9 + 2.2 * pow( mu, 6. ) ) + hor * .3, clamp( .45 + ( f - f2 ) * 4., 0., 1. ) );
   c = mix( c, lit * mix( 1., .07, night ), cv * .8 );
   if( night > .5 ){
-    float a = atan( d.z, d.x ), w = fbm( vec2( a * 2.2, 1. ) ) * 1.1;
+    float a = atan( d.z, d.x ), u = a / 6.2831853, w = fbm( vec2( cos( a ), sin( a ) ) * 1.9 + 7. ) * 1.1;
     float band = 0.;
     for( int i=0;i<3;i++ ){ float o = float(i) * 1.7, e = .2 + float(i) * .13 + .16 * sin( a * 2. + w * 4. + o );
-      band += exp( - max( d.y - e, 0. ) * 5.5 ) * smoothstep( e - .03, e + .02, d.y ) * ( .35 + .65 * n( vec2( a * 38. + w * 14. + o, o ) ) ) * smoothstep( .3, .75, n( vec2( a * 1.7 + o, o * 3. ) ) ); }
+      band += exp( - max( d.y - e, 0. ) * 5.5 ) * smoothstep( e - .03, e + .02, d.y ) * ( .35 + .65 * ring( u * 240. + w * 14. + o, 240., o ) ) * smoothstep( .3, .75, ring( u * 11. + o, 11., o * 3. ) ); }
     c += mix( vec3( .14, .72, .42 ), vec3( .36, .24, .7 ), smoothstep( .25, .8, d.y ) ) * band * .24;
   }
   if( hdr > .5 ){ vec3 s = texture2D( tH, vec2( fract( vUv.x + hRot ), 1. - vUv.y ) ).rgb * hGain; float m = max( s.r, max( s.g, s.b ) ); c = s * min( 1., 7. / max( m, .001 ) ); }
