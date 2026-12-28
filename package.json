@@ -1,12 +1,13 @@
 {
   "name": "frostline-racing",
-  "version": "1.0.0",
+  "version": "2.0.0-alpha.0",
   "description": "",
   "main": "game.js",
   "scripts": {
     "build": "esbuild src/main.js --bundle --minify --format=iife --outfile=game.js",
     "build:assets": "esbuild src/assets.js --bundle --format=iife --outfile=assets.js --loader:.jpg=dataurl --loader:.hdr=binary",
-    "dev": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=5178"
+    "dev": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=5178",
+    "test:serve": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=127.0.0.1:5180"
   },
   "keywords": [],
   "author": "",

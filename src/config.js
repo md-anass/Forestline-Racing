@@ -1,0 +1,36 @@
+// Quality levels, events, modes and maps.
+
+
+export const QUALITY = {
+  low: { name: 'Low', scale: 0.6, shadow: 1024, taps: 4, refl: 0.22, rip: 160, cube: 64, rate: 0.5, near: 65, far: 520, detail: 0.6, ao: 5, vol: 6, mb: 4, snow: 700, fancy: false, samples: 0 },
+  medium: { name: 'Medium', scale: 0.8, shadow: 1024, taps: 6, refl: 0.32, rip: 224, cube: 96, rate: 1, near: 90, far: 700, detail: 0.8, ao: 7, vol: 9, mb: 6, snow: 1500, fancy: true, samples: 0 },
+  high: { name: 'High', scale: 1, shadow: 2048, taps: 9, refl: 0.5, rip: 256, cube: 160, rate: 2, near: 130, far: 950, detail: 1.1, ao: 10, vol: 16, mb: 8, snow: 2600, fancy: true, samples: 0 },
+  ultra: { name: 'Ultra', scale: 1.25, shadow: 4096, taps: 14, refl: 0.75, rip: 384, cube: 256, rate: 3, near: 170, far: 1300, detail: 1.5, ao: 14, vol: 26, mb: 12, snow: 4000, fancy: true, samples: 4 },
+};
+export const EVENTS = {
+  free: { name: 'Free roam', text: 'Drive anywhere: forest roads, mountain passes, open ice. Sedans share the road.' },
+  loop: { name: 'Frostline Loop', text: 'The full perimeter road past all four lakes. 1 lap.', path: 'loop', laps: 1, alat: 8.2 },
+  forest: { name: 'Black Spruce Sprint', text: 'Point to point through the deep forest.', path: 'forest', laps: 1, alat: 7.6 },
+  city: { name: 'Frosthaven Street GP', text: 'Three laps between the towers. Right-angle corners.', path: 'city', laps: 3, alat: 6.4 },
+  ice: { name: 'Frozen Lake GP', text: 'Two laps on bare ice. Brake early, slide long.', path: 'ice', laps: 2, alat: 2.7 },
+  trial: { name: 'Time trial', text: 'The forest road, alone against the ghost of your best run.', path: 'forest', laps: 1, alat: 7.6, solo: true },
+  drift: { name: 'Ice drift', text: '90 seconds. Hold long slides to build a multiplier.', mode: 90 },
+  demo: { name: 'Demolition arena', text: 'Eight armoured cars, one closed arena, three minutes. Drive through the glowing circles for a minigun, rockets or mines, then wreck the rest.', mode: 180, arena: true },
+  chase: { name: 'Police chase', text: 'Escape the Frosthaven police for two minutes.', mode: 120 },
+};
+// A mode is what you do, a map is where. Together they pick one entry of EVENTS.
+export const MODES = {
+  race: { name: 'Race', text: 'Five rivals, first to the line.', maps: ['city', 'loop', 'forest', 'ice'] },
+  trial: { name: 'Time trial', text: 'Alone against the ghost of your best run.', maps: ['forest', 'loop', 'city', 'ice'] },
+  free: { name: 'Free roam', text: 'The whole open world, no clock. Traffic shares the road.', maps: ['city', 'loop', 'forest', 'ice'] },
+  drift: { name: 'Ice drift', text: '90 seconds. Hold long slides to build a multiplier.', maps: ['ice'] },
+  chase: { name: 'Police chase', text: 'Escape the Frosthaven police for two minutes.', maps: ['city'] },
+  demo: { name: 'Demolition', text: 'Eight armoured cars, three minutes. Drive through the glowing circles for a minigun, rockets or mines.', maps: ['arena'] },
+};
+export const MAPS = {
+  city: { name: 'Frosthaven City', text: 'Towers, shops and right-angle corners.' },
+  loop: { name: 'Lake Loop', text: 'The long perimeter road past all four lakes.' },
+  forest: { name: 'Black Spruce Forest', text: 'Fast sweepers through deep forest.' },
+  ice: { name: 'Frozen Lake', text: 'Bare ice. Brake early, slide long.' },
+  arena: { name: 'Demolition Arena', text: 'A walled bowl with ramps, barrels and a crowd.' },
+};
