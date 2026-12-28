@@ -128,9 +128,9 @@ export class Pilot {
     const h = this.ph, c = this.ctl, v = h.speed, ice = h.surf === 2, fwd = v > 4 && h.vF > 0, wide = Math.abs(here) - this.limit - 1.4;
     // Steering: the curve of the road, plus corrections for the direction of travel (not the nose, which points into a slide) and the distance from the line
     const t = this.line(this.s + this.dir * clamp(1.5 + v * (ice ? 0.3 : 0.2), 2, 16), this.shift, this.q), course = fwd ? Math.atan2(h.vx, h.vz) : h.yaw, e = wrap(t.yaw - h.yaw), beta = fwd ? Math.atan2(h.vS, h.vF) : 0;
-    const lock = lerp(0.62, 0.1, Math.pow(clamp(v / 62), 0.62)) * (ice ? 1.25 : 1); let st = Math.atan(this.spec.wb * t.curv) + wrap(t.yaw - course) * (ice ? 1.1 : 0.9) + clamp(Math.atan(((this.lat - here) * (ice ? 1.1 : 1.5)) / (v + 5)), -0.5, 0.5);
+    let st = Math.atan(this.spec.wb * t.curv) + wrap(t.yaw - course) * (ice ? 1.1 : 0.9) + clamp(Math.atan(((this.lat - here) * (ice ? 1.1 : 1.5)) / (v + 5)), -0.5, 0.5);
     const tyre = (ice ? 0.48 : h.surf === 1 ? 0.8 : 1.15) * G; let load = 0; if (fwd) { // slow corners: aim at a point ahead. Fast ones: work out the sideways push that brings the car back to its line, then the wheel angle at which the front tyres give exactly that
-      const m = this.line(this.s + this.dir * v * TUNE.look, this.shift, this.q), w = ice ? TUNE.ice : TUNE.w, drift = v * Math.sin(course - n.yaw) - this.move, push = (v * v * m.curv) / Math.max(0.5, 1 - m.curv * (here - n.lat)) - w * w * clamp(here - this.lat, -3, 3) - TUNE.d * w * clamp(drift, -4, 4), nose = Math.atan2(h.vS + h.r * h.a, h.vF), exact = nose + slipFor(clamp(push / tyre, -0.93, 0.93)) - (h.r - v * m.curv) * (ice ? 0.03 : TUNE.yaw), f = clamp((v - TUNE.lo) / 10), near = clamp(st - (h.r - v * t.curv) * 0.12, nose - 0.17, nose + 0.17); st = lerp(near, exact, f); load = Math.min(1, Math.max(Math.abs(push) * f, v * Math.abs(h.r)) / tyre);
+      const m = this.line(this.s + this.dir * v * TUNE.look, this.shift, this.q), w = ice ? TUNE.ice : TUNE.w, drift = v * Math.sin(course - n.yaw) - this.move, push = (v * v * m.curv) / Math.max(0.5, 1 - m.curv * (here - n.lat)) - w * w * clamp(here - this.lat, -3, 3) - TUNE.d * w * clamp(drift, -4, 4), nose = Math.atan2(h.vS + h.r * h.a, h.vF), exact = nose + slipFor(clamp(push / tyre, -0.93, 0.93), h.surf) - (h.r - v * m.curv) * (ice ? 0.03 : TUNE.yaw), f = clamp((v - TUNE.lo) / 10), near = clamp(st - (h.r - v * t.curv) * 0.12, nose - 0.17, nose + 0.17); st = lerp(near, exact, f); load = Math.min(1, Math.max(Math.abs(push) * f, v * Math.abs(h.r)) / tyre);
     }
     if (Math.abs(e) > 0.6) want = Math.min(want, 11); { const m = Math.abs(this.lat - here); if (m > 1) want *= clamp(1.06 - m * 0.06, 0.8, 1); } if (wide > 0) want = Math.min(want, Math.max(9, 24 - wide * 1.5)); // off the road: come back gently
     if (wide > 0 && this.world.near) { const s = Math.sin(h.yaw), k = Math.cos(h.yaw), m = this.world.near(h.x + s * 7, h.z + k * 7, 8, tmp); for (let i = 0; i < m; i++) { const b = tmp[i]; if (b.type === 8 || b.type > 9) continue; const f = (b.x - h.x) * s + (b.z - h.z) * k, l = (b.x - h.x) * k - (b.z - h.z) * s; if (f > 1 && Math.abs(l) < 1.7) { st -= (l >= 0 ? 1 : -1) * 0.35 * (1 - f / 18); want = Math.min(want, 8); } } }
@@ -143,14 +143,14 @@ export class Pilot {
     else if (fwd && Math.abs(beta) > 0.45) { thr = Math.min(thr, 0.15); br = Math.max(br, Math.abs(beta) > 0.9 ? 0.5 : 0); st = beta * 0.38 + wrap(t.yaw - course) * 0.3; } // sliding: ease off and steer where the car is going
     else if (!ice && fwd && load > 0.4) { thr *= Math.sqrt(Math.max(0.04, 1 - load * load)) * clamp(1.6 - h.slip * 4, 0.2, 1); }
     else if (!ice && this.race && h.slip > 0.14) thr *= clamp(1.6 - h.slip * 4, 0.35, 1);
-    c.steer = clamp((st - 0.62 * clamp(beta, -0.6, 0.6)) / lock, -1, 1);
+    c.wheel = clamp(st, -0.6, 0.6); c.steer = 0; // straight to the wheels, without the help the player gets
     // ---- pointing the wrong way after a knock, or wedged against something: turn round in two or three moves
     if (go && want > 2 && v < 1.4) this.stuck += dt; else if (v > 3) this.stuck = 0; this.lost = go && want > 2 && (v < 2.5 || Math.abs(e) > 1.3) ? this.lost + dt : 0;
     if (this.rev <= 0 && go && want > 2 && (this.stuck > 1 || (Math.abs(e) > 1.9 && this.stuck > 0.25))) { this.rev = Math.abs(e) > 1 ? 2.4 : 1.4; this.stuck = 0; }
-    if (this.rev > 0) { this.rev -= dt; if (h.vF < -1 && Math.abs(e) < 0.5) this.rev = Math.min(this.rev, 0.3); if (h.vF > 1.5) { thr = 0; br = 0.8; } else { thr = 0; br = 0.9; } c.steer = -(Math.abs(e) > 0.12 ? Math.sign(e) : Math.sign(this.lat - here) || 1) * 0.9; c.hand = false; }
-    if (this.back && this.rev <= 0) { thr = 0; br = h.vF < -1.6 ? 0 : 0.5; c.steer = 0; c.hand = false; } // too close to swing out: back up a little first
+    if (this.rev > 0) { this.rev -= dt; if (h.vF < -1 && Math.abs(e) < 0.5) this.rev = Math.min(this.rev, 0.3); if (h.vF > 1.5) { thr = 0; br = 0.8; } else { thr = 0; br = 0.9; } c.steer = -(Math.abs(e) > 0.12 ? Math.sign(e) : Math.sign(this.lat - here) || 1) * 0.9; c.wheel = null; c.hand = false; }
+    if (this.back && this.rev <= 0) { thr = 0; br = h.vF < -1.6 ? 0 : 0.5; c.steer = c.wheel = 0; c.hand = false; } // too close to swing out: back up a little first
     c.throttle = thr; c.brake = br; this.brk = br > 0.1 || !go || (want < 0.3 && v < 1);
-    if (this.done && !this.path.closed) { c.steer = 0; c.throttle = 0; c.brake = v > 0.6 ? 1 : 0; c.hand = true; this.brk = true; return; }
+    if (this.done && !this.path.closed) { c.steer = c.wheel = 0; c.throttle = 0; c.brake = v > 0.6 ? 1 : 0; c.hand = true; this.brk = true; return; }
     if (this.lost > 10 || off > 34) { this.shift = this.rl ? 0 : this.base; this.put(4); } // last resort
   }
 }

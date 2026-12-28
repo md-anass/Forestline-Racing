@@ -5,7 +5,7 @@ import { respawn } from './race.js';
 import { flash } from './hud.js';
 import { TIMES } from './sky.js';
 import { setTime } from './main.js';
-import { clamp } from './noise.js';
+import { Hands } from './controls.js';
 
 addEventListener('keydown', (e) => {
   if (e.repeat && !/Arrow|Space/.test(e.code)) return; keys[e.code] = true; if (/Arrow|Space/.test(e.code) && game.state !== 'menu') e.preventDefault();
@@ -23,6 +23,7 @@ export const firing = () => { const gp = navigator.getGamepads && [...navigator.
 // manual gearbox: X and Z, or Y and B on a gamepad
 const shift = (n) => { if (game.state === 'drive' && game.player.manual) game.player.shift(n); }, held = [false, false];
 export function pause(on) { if (on && game.state !== 'pause' && game.state !== 'done') { G.was = game.state; game.state = 'pause'; $('#pset').append($('#settings')); $('#pause').hidden = false; } else if (!on && game.state === 'pause') { game.state = G.was; $('#pause').hidden = true; } }
+const hands = new Hands(ctl);
 export function input(dt) {
   let th = keys.KeyW || keys.ArrowUp ? 1 : 0, br = keys.KeyS || keys.ArrowDown ? 1 : 0, st = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0), hb = !!keys.Space, an = false;
   const gp = navigator.getGamepads && [...navigator.getGamepads()].find((g) => g && g.connected && g.buttons.length > 7);
@@ -30,5 +31,5 @@ export function input(dt) {
   if (G.auto) ({ th, br, st, hb } = G.auto(dt)); // used by automated play-tests
   if (game.world.arena && (game.demo.me.dead || game.demo.count > 0)) { th = 0; br = 0; st = 0; hb = true; }
   if (game.race && game.race.finish) { th = 0; br = 0.5; }
-  ctl.throttle = th; ctl.brake = br; ctl.hand = hb; ctl.steer = an ? st : ctl.steer + clamp(st - ctl.steer, -(st ? 4.2 : 6) * dt, (st ? 4.2 : 6) * dt);
+  hands.step(dt, { th, br, st, hb, an }, game.player);
 }
