@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const KITS = {
-  brawler: { name: 'Brawler', text: 'Bull bar and light plates. Quick, hits hard up front.', hp: 100, armor: 0.12, ram: 1.45, acc: 1.05 },
-  spikes: { name: 'Spike Pit', text: 'Spiked nose, sills and wheels. Hurts everyone it touches.', hp: 95, armor: 0.08, ram: 2.1, acc: 1 },
-  bulwark: { name: 'Bulwark', text: 'Welded steel all round. Slow, very hard to kill.', hp: 150, armor: 0.32, ram: 1.25, acc: 0.84 },
+  brawler: { name: 'Brawler', text: 'Bull bar and light plates. Quick, hits hard up front.', hp: 100, armor: 0.12, ram: 1.45, acc: 1.05, mass: 90 },
+  spikes: { name: 'Spike Pit', text: 'Spiked nose, sills and wheels. Hurts everyone it touches.', hp: 95, armor: 0.08, ram: 2.1, acc: 1, mass: 70 },
+  bulwark: { name: 'Bulwark', text: 'Welded steel all round. Slow, very hard to kill.', hp: 150, armor: 0.32, ram: 1.25, acc: 0.84, mass: 420 },
 };
 const col = (g, c) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) { const v = 0.86 + 0.28 * Math.abs(Math.sin(i * 1.7)); a[i * 3] = k.r * v; a[i * 3 + 1] = k.g * v; a[i * 3 + 2] = k.b * v; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 const box = (w, h, d, x, y, z, c, rx = 0, ry = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz))); return col(g.translate(x, y, z), c); };

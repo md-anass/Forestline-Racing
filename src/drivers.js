@@ -2,16 +2,18 @@
 import * as THREE from 'three';
 import { makeCar } from './cars.js';
 import { G, game } from './state.js';
-import { Vehicle } from './physics.js';
+import { Vehicle, derive } from './physics.js';
 import { clamp, lerp } from './noise.js';
 
 // Opponents and traffic sit in the same Vehicle the player drives and only get a throttle, brake and wheel.
 // Beyond FAR metres from the camera they slide along their line instead, which costs next to nothing.
 export const FAR = 260;
+// Rivals keep their own engine, gearbox, weight and suspension. For a close race their power is moved towards 380 hp per tonne and they share one tyre.
+export const rival = (s) => ({ ...s, power: lerp(1, 0.38 / (derive(s).hp / s.mass), 0.6), grip: 1.16, ice: 1.3, awd: 0.4, drift: 0.8 });
 export class Driver {
   constructor(spec, color, path, s, lat, skill, alat, dir = 1) {
     this.car = makeCar(spec, color, { fancy: game.q.fancy }); game.scene.add(this.car.root); this.path = path; this.s = s; this.lat = this.base = lat; this.dir = dir; this.skill = skill; this.o = {}; this.q = {}; this.done = 0; this.spec = spec; this.ctl = { throttle: 0, brake: 0, steer: 0, hand: true };
-    this.ph = new Vehicle({ ...spec, acc: lerp(spec.acc, 11, 0.6), top: lerp(spec.top, 92, 0.6), grip: 1.16, ice: 1.3, awd: 0.4, drift: 0.8 }, game.openWorld); this.prof = path.speeds(alat * skill, 5.2 * Math.min(1, alat / 7), Math.min(spec.top * 0.9, alat > 0 ? 82 : 20));
+    this.ph = new Vehicle(rival(spec), game.openWorld); this.prof = path.speeds(alat * skill, 5.2 * Math.min(1, alat / 7), Math.min(spec.top * 0.9, alat > 0 ? 82 : 20));
     this.n = 0; this.side = 0; this.sideT = 0; this.stuck = 0; this.rev = 0; this.far = false; this.fv = 0; this.brk = false; this.put(0);
   }
   get x() { return this.ph.x; } get z() { return this.ph.z; } get y() { return this.ph.y; } get yaw() { return this.ph.yaw; } get v() { return this.far ? this.fv : this.ph.speed; }
@@ -20,7 +22,7 @@ export class Driver {
   step(dt, go, all) {
     const near = Math.hypot(this.x - game.cam.position.x, this.z - game.cam.position.z); if (this.far ? near < FAR : near > FAR + 40) { this.far = !this.far; if (this.far) this.fv = this.ph.speed; else this.put(this.fv); }
     if (this.n-- <= 0) { this.n = 3; this.think(dt * 4, go, all); }
-    if (this.far) { const w = this.want; this.fv += clamp(w - this.fv, -7 * dt, this.ph.s.acc * 0.7 * Math.min(1, 24 / Math.max(8, this.fv)) * dt); this.s += this.fv * dt * this.dir; if (!game.race && this.path.closed) this.s = (this.s + this.path.len) % this.path.len; return; }
+    if (this.far) { const w = this.want; this.fv += clamp(w - this.fv, -7 * dt, clamp(this.ph.d.pull(this.fv) - this.ph.d.drag(this.fv), 0, 7) * dt); this.s += this.fv * dt * this.dir; if (!game.race && this.path.closed) this.s = (this.s + this.path.len) % this.path.len; return; }
     this.ph.step(dt, this.ctl);
   }
   think(dt, go, all) {
@@ -58,7 +60,7 @@ export function pose(c, x, y, z, yaw, pitch, lean, dive, rot, steer, roll = 0) {
   for (const w of c.wheels) { const u = w.userData; w.rotation.y = u.front ? steer : 0; u.spin.rotation.x = rot; }
 }
 export function clearRivals() { game.rivals.forEach((r) => r.dispose()); game.rivals = []; }
-export function poseV(c, v) { pose(c, v.x, v.y, v.z, v.yaw, v.pitch, 0, 0, v.wheelRot, v.steer, v.roll); c.wheels.forEach((w, i) => { w.position.y = w.userData.base + v.wh[i].off; }); }
+export function poseV(c, v) { pose(c, v.x, v.y, v.z, v.yaw, v.pitch, 0, 0, 0, v.steer, v.roll); c.wheels.forEach((w, i) => { w.userData.spin.rotation.x = v.wh[i].rot; w.position.y = w.userData.base + v.wh[i].off; }); }
 // Car against car: three circles along each body, both sides get the same shove and the same dent.
 export const RIB = [1.4, 0, -1.4];
 export function clash(a, b) {

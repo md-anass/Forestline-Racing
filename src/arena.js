@@ -117,7 +117,7 @@ export class Demolition {
     this.me = mk(player, car, kit, 'You', false); this.f = [this.me]; player.setSpec(this.spec(car.spec, KITS[kit])); player.reset(...this.spawn(0)); const ks = Object.keys(KITS);
     for (let i = 0; i < 7; i++) { const c = x.CARS[(i + 1) % x.CARS.length], k = ks[i % 3], m = x.makeCar(c, x.COLORS[(i * 3 + 1) % 8]); attachKit(m, k); x.scene.add(m.root); const v = new x.Vehicle(this.spec(c, KITS[k]), this.w); v.reset(...this.spawn(i + 1)); this.f.push(mk(v, m, k, NAMES[i], true)); }
   }
-  spec(c, k) { return { ...c, acc: c.acc * k.acc, awd: Math.max(c.awd, 0.35), grip: c.grip * 1.05 }; }
+  spec(c, k) { return { ...c, power: k.acc, mass: c.mass + k.mass, awd: Math.max(c.awd, 0.35), grip: c.grip * 1.05 }; }
   stop() { for (const f of this.f) if (f.ai) f.car.dispose(); this.f = []; this.show(false); }
   scale(h) { for (const s of [this.smoke, this.fire, this.sparks]) s.m.uniforms.h.value = h; }
   // ---- damage

@@ -30,11 +30,14 @@ The garage holds 12 cars in four classes. Lamps, signs, traffic lights, hydrants
 | E, left click or the Fire button | Fire (arena) |
 | Q | Switch weapon (arena) |
 | C / B | Camera / look back |
+| X / Z | Gear up / gear down, with the manual gearbox |
 | R / F | Reset / repair (no repair in the arena) |
 | T | Time of day |
 | Esc or P | Pause and settings |
 
-A gamepad works too: triggers drive, A is the handbrake, X or RB fires.
+A gamepad works too: triggers drive, A is the handbrake, X or RB fires, Y and B change gear.
+
+Gearbox (automatic or manual), ABS and traction control are separate choices in Settings.
 
 ## Slow computer?
 Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflections".
@@ -46,15 +49,18 @@ Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflectio
 | --- | --- |
 | `config.js`, `state.js` | Quality levels, events, modes, maps; shared state and saved records |
 | `race.js`, `modes.js` | Starting events, race rules, results; ghost, drift, police, arena entry |
-| `physics.js`, `drivers.js` | The four-wheel vehicle; opponents, traffic and car-to-car contact |
+| `physics.js`, `specs.js` | The four-wheel vehicle: engine, gearbox, tyres, suspension; the mechanical figures of each car |
+| `drivers.js` | Opponents, traffic and car-to-car contact |
 | `menu.js`, `hud.js`, `input.js`, `camera.js`, `effects.js` | Menus, on-screen display, controls, cameras, smoke and skid marks |
-| `cars.js`, `kits.js`, `garage.js`, `arena.js` | Car models and specs, arena kits, the garage room, the demolition arena |
+| `cars.js`, `kits.js`, `garage.js`, `arena.js` | Car models, arena kits, the garage room, the demolition arena |
 | `world.js`, `terrain.js`, `forest.js`, `city.js`, `props.js`, `water.js`, `breaks.js` | The open world and everything that stands in it |
 | `sky.js`, `post.js`, `reflect.js`, `particles.js`, `textures.js`, `photo.js`, `shared.js`, `noise.js`, `audio.js` | Light, image effects, reflections, textures and sound |
 
 `assets.js` and `game.js` are built files. They are kept in Git so any version runs without a build step.
 
 ## Tests
+`npm run test:cars` measures all 12 cars, and `npm run test:driving` checks ABS, traction control, gears, driven wheels, stability and drifting. Both take a few seconds and need no browser.
+
 `npm run test:serve` serves the game at http://127.0.0.1:5180 with its own saved records, so yours are not touched. Load `tests/playtest.js` there and call:
 - `playtest.full('city', 260)`: plays an event to its end and reports the result
 - `playtest.trace('city', 20)`: a fingerprint of where every car went, to prove a change did not alter driving

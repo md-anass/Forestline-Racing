@@ -7,7 +7,9 @@
     "build": "esbuild src/main.js --bundle --minify --format=iife --outfile=game.js",
     "build:assets": "esbuild src/assets.js --bundle --format=iife --outfile=assets.js --loader:.jpg=dataurl --loader:.hdr=binary",
     "dev": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=5178",
-    "test:serve": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=127.0.0.1:5180"
+    "test:serve": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=127.0.0.1:5180",
+    "test:cars": "node tests/cars.mjs",
+    "test:driving": "node tests/driving.mjs"
   },
   "keywords": [],
   "author": "",

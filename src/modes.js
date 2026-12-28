@@ -9,7 +9,7 @@ import { setTime } from './main.js';
 import { flash } from './hud.js';
 import { firing } from './input.js';
 import { EVENTS } from './config.js';
-import { Vehicle } from './physics.js';
+import { Vehicle, derive } from './physics.js';
 
 export function endMode() { game.mode = null; if (game.world.arena) leaveArena(); for (const c of game.cops) c.car.dispose(); game.cops = []; if (game.ghost && game.ghost.car) game.ghost.car.dispose(); game.ghost = null; sound.siren(0); $('#pos').style.fontSize = ''; }
 export function startGhost() { game.ghost = { rec: [], play: store[ghostKey()] && store[ghostKey()].d, t: 0, n: 0 }; if (game.ghost.play) { game.ghost.car = makeCar(CARS[store[ghostKey()].c] || CARS[0], 0x9fdcff); for (const m of Object.values(game.ghost.car.M)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; } game.ghost.car.root.traverse((o) => { o.castShadow = false; }); game.scene.add(game.ghost.car.root); } }
@@ -50,7 +50,7 @@ export function modeUpdate(dt) {
   if (m.heat >= 1) { const t = EVENTS.chase.mode - m.left; sound.siren(0); result('Busted', fmt(t), 'You were boxed in. Keep moving.'); } else if (m.left <= 0) { sound.siren(0); result('You got away', `${game.cops.length} units`, `Damage ${Math.round(game.car.damage * 100)}%`); }
 }
 export function spawnCop() {
-  const t = game.mode.trail, i = Math.max(0, t.length - 90 - game.cops.length * 8) & ~1, spec = CARS[4 - (game.cops.length % 2)], c = { v: new Vehicle({ ...spec, acc: spec.acc * 1.08, grip: spec.grip * 1.08, ice: 1.3, awd: 0.45, drift: 0.8 }, game.world), car: makeCar(spec, 0xf2f4f6), ti: i, stuck: 0, ctl: {} };
+  const t = game.mode.trail, i = Math.max(0, t.length - 90 - game.cops.length * 8) & ~1, spec = CARS[4 - (game.cops.length % 2)], c = { v: new Vehicle({ ...spec, power: 0.3 / (derive(spec).hp / spec.mass), grip: spec.grip * 1.08, ice: 1.3, awd: 0.45, drift: 0.8 }, game.world), car: makeCar(spec, 0xf2f4f6), ti: i, stuck: 0, ctl: {} };
   const bar = new THREE.Group(); c.red = new THREE.MeshBasicMaterial(); c.blue = new THREE.MeshBasicMaterial(); for (const [s, m] of [[-1, c.red], [1, c.blue]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.24), m); b.position.set(s * 0.28, spec.H + 0.07, (spec.cabin[1] + spec.cabin[2]) / 2); bar.add(b); } c.car.body.add(bar); const door = new THREE.MeshBasicMaterial(); door.dispose(); game.scene.add(c.car.root); game.cops.push(c); placeCop(c, i);
 }
 export function placeCop(c, i) { const t = game.mode.trail, x = t[i], z = t[i + 1], j = Math.min(t.length - 2, i + 6); c.v.reset(x, z, j > i ? Math.atan2(t[j] - x, t[j + 1] - z) : game.player.yaw); c.ti = i; c.stuck = 0; }

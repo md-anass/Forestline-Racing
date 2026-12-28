@@ -1,0 +1,37 @@
+// What each car is mechanically. The physics reads only these numbers, and the figures shown in the garage are
+// worked out from them, so what a car is said to do and what it does cannot drift apart.
+//
+// mass kg | wf weight on the front axle | cg height of the centre of mass, m | spin yaw inertia, 1 = weight evenly spread
+// torque [[rpm, Nm], ...] at full throttle, ending at the rev limit | idle rpm | ie engine and flywheel inertia, kg m2
+// gears, final: ratios | eff share of engine power that reaches the tyres | shift seconds without drive per change
+// awd share of torque to the front axle: 0 rear drive, 1 front drive | lsd how firmly an axle's wheels are held together
+// cda drag area, m2 | cla downforce area, m2 | crr rolling resistance
+// fr, rr ride frequency front and rear, Hz | damp damping ratio | arb anti-roll bars [front, rear]
+// grip tyre friction on asphalt | ice grip on ice against a normal tyre | drift how willing the rear is under power
+// brk strongest braking the brakes can ask for, g | bias share of it at the front
+export const SPECS = {
+  kestrel: { engine: '4.6 V8', mass: 1480, wf: 0.42, cg: 0.43, spin: 0.94, torque: [[1000, 320], [2500, 420], [4000, 490], [6000, 545], [7500, 520], [8500, 480], [9000, 430]], idle: 1000, ie: 0.13,
+    gears: [3.08, 2.19, 1.63, 1.29, 1.03, 0.84, 0.69], final: 4.44, eff: 0.88, shift: 0.07, awd: 0.3, lsd: 0.5, cda: 0.68, cla: 0.7, crr: 0.013, fr: 2.05, rr: 2.2, damp: 0.75, arb: [28, 22], grip: 1.16, ice: 0.9, drift: 0.9, brk: 1.62, bias: 0.58 },
+  nordwind: { engine: '3.8 flat-six twin-turbo', mass: 1640, wf: 0.39, cg: 0.46, spin: 1.04, torque: [[1000, 350], [2000, 680], [2500, 750], [4500, 750], [6000, 680], [6750, 610], [7200, 500]], idle: 850, ie: 0.16,
+    gears: [3.91, 2.29, 1.58, 1.18, 0.94, 0.79, 0.62], final: 3.44, eff: 0.86, shift: 0.06, awd: 0.36, lsd: 0.5, cda: 0.69, cla: 0.6, crr: 0.013, fr: 1.9, rr: 2.1, damp: 0.75, arb: [30, 20], grip: 1.13, ice: 1.05, drift: 0.8, brk: 1.62, bias: 0.54 },
+  corsair: { engine: '5.9 V12', mass: 1720, wf: 0.48, cg: 0.47, spin: 1.02, torque: [[1000, 350], [2500, 470], [4000, 540], [5500, 575], [7000, 555], [8000, 505], [8400, 440]], idle: 900, ie: 0.2,
+    gears: [3.15, 2.18, 1.57, 1.19, 0.94, 0.76, 0.62], final: 4.18, eff: 0.9, shift: 0.1, awd: 0, lsd: 0.45, cda: 0.7, cla: 0.35, crr: 0.013, fr: 1.75, rr: 1.85, damp: 0.72, arb: [28, 20], grip: 1.08, ice: 0.85, drift: 1.15, brk: 1.54, bias: 0.6 },
+  meridian: { engine: '3.0 V6 turbo', mass: 1720, wf: 0.61, cg: 0.54, spin: 1.04, torque: [[1000, 250], [1800, 450], [4500, 450], [5500, 415], [6300, 360], [6800, 290]], idle: 750, ie: 0.18,
+    gears: [3.95, 2.3, 1.55, 1.16, 0.88, 0.69, 0.56], final: 3.3, eff: 0.92, shift: 0.18, awd: 1, lsd: 0.3, cda: 0.68, cla: 0.05, crr: 0.012, fr: 1.45, rr: 1.55, damp: 0.68, arb: [22, 26], grip: 0.98, ice: 1.05, drift: 0.85, brk: 1.34, bias: 0.68 },
+  halden: { engine: '6.2 V8', mass: 1890, wf: 0.53, cg: 0.54, spin: 1.05, torque: [[1000, 400], [2500, 520], [4200, 590], [5200, 570], [6000, 530], [6500, 450]], idle: 700, ie: 0.26,
+    gears: [2.97, 2.07, 1.43, 1.0, 0.76, 0.6], final: 3.7, eff: 0.9, shift: 0.2, awd: 0, lsd: 0.35, cda: 0.82, cla: 0.1, crr: 0.014, fr: 1.5, rr: 1.55, damp: 0.65, arb: [24, 16], grip: 1.0, ice: 0.9, drift: 1.2, brk: 1.37, bias: 0.63 },
+  varg: { engine: '2.5 flat-four turbo', mass: 1520, wf: 0.57, cg: 0.52, spin: 0.98, torque: [[1000, 200], [2500, 400], [3500, 440], [5000, 420], [6500, 340], [7200, 260]], idle: 900, ie: 0.13,
+    gears: [3.6, 2.38, 1.74, 1.32, 1.03, 0.82], final: 4.1, eff: 0.85, shift: 0.12, awd: 0.48, lsd: 0.6, cda: 0.79, cla: 0.45, crr: 0.015, fr: 1.7, rr: 1.75, damp: 0.72, arb: [20, 24], grip: 1.03, ice: 1.4, drift: 0.95, brk: 1.42, bias: 0.6 },
+  aurelion: { engine: '8.0 W16 quad-turbo', mass: 1995, wf: 0.44, cg: 0.45, spin: 0.98, torque: [[1000, 700], [2000, 1500], [6000, 1500], [6700, 1420], [7000, 1200]], idle: 800, ie: 0.45,
+    gears: [2.9, 1.95, 1.42, 1.1, 0.88, 0.72, 0.58], final: 3.55, eff: 0.85, shift: 0.07, awd: 0.4, lsd: 0.6, cda: 0.76, cla: 0.8, crr: 0.014, fr: 2.05, rr: 2.2, damp: 0.78, arb: [32, 26], grip: 1.18, ice: 1.0, drift: 0.8, brk: 1.68, bias: 0.57 },
+  njord: { engine: '4.0 V8 twin-turbo hybrid', mass: 1560, wf: 0.43, cg: 0.41, spin: 0.94, torque: [[500, 1100], [3000, 1280], [5500, 1280], [7000, 1200], [8250, 1080], [8500, 880]], idle: 1000, ie: 0.2,
+    gears: [2.95, 2.05, 1.55, 1.22, 0.98, 0.8, 0.66], final: 3.7, eff: 0.88, shift: 0.04, awd: 0.36, lsd: 0.6, cda: 0.74, cla: 1.5, crr: 0.014, fr: 2.4, rr: 2.55, damp: 0.8, arb: [34, 28], grip: 1.22, ice: 0.86, drift: 0.85, brk: 1.80, bias: 0.57 },
+  rossano: { engine: '3.9 V8 twin-turbo', mass: 1500, wf: 0.41, cg: 0.43, spin: 0.94, torque: [[1000, 350], [2000, 640], [3250, 770], [5500, 770], [7000, 680], [8000, 610], [8200, 480]], idle: 900, ie: 0.15,
+    gears: [3.08, 2.19, 1.63, 1.29, 1.03, 0.84, 0.67], final: 3.95, eff: 0.91, shift: 0.05, awd: 0, lsd: 0.55, cda: 0.76, cla: 1.1, crr: 0.013, fr: 2.15, rr: 2.3, damp: 0.76, arb: [28, 22], grip: 1.19, ice: 0.88, drift: 1.05, brk: 1.68, bias: 0.57 },
+  torrente: { engine: '6.5 V12', mass: 1690, wf: 0.43, cg: 0.43, spin: 0.98, torque: [[1000, 420], [3000, 580], [5500, 700], [6750, 720], [8000, 680], [8500, 645], [8700, 560]], idle: 1000, ie: 0.2,
+    gears: [3.1, 2.2, 1.65, 1.3, 1.04, 0.85, 0.69], final: 3.9, eff: 0.86, shift: 0.09, awd: 0.36, lsd: 0.55, cda: 0.76, cla: 0.9, crr: 0.014, fr: 2.15, rr: 2.25, damp: 0.76, arb: [30, 24], grip: 1.17, ice: 0.95, drift: 0.9, brk: 1.66, bias: 0.58 },
+  valken: { engine: '4.0 V8 twin-turbo', mass: 1600, wf: 0.47, cg: 0.46, spin: 0.98, torque: [[1000, 300], [1900, 640], [2100, 700], [5500, 700], [6250, 650], [7000, 540]], idle: 800, ie: 0.17,
+    gears: [3.4, 2.19, 1.63, 1.29, 1.03, 0.84, 0.68], final: 3.45, eff: 0.9, shift: 0.09, awd: 0, lsd: 0.5, cda: 0.8, cla: 1.2, crr: 0.013, fr: 2.0, rr: 2.05, damp: 0.75, arb: [28, 20], grip: 1.14, ice: 0.85, drift: 1.12, brk: 1.62, bias: 0.6 },
+  brenner: { engine: '4.0 V8 twin-turbo', mass: 1880, wf: 0.54, cg: 0.53, spin: 1.04, torque: [[1000, 340], [1800, 680], [5500, 680], [6000, 630], [6800, 540], [7200, 440]], idle: 750, ie: 0.2,
+    gears: [4.2, 2.6, 1.75, 1.32, 1.02, 0.82, 0.66], final: 3.2, eff: 0.86, shift: 0.12, awd: 0.38, lsd: 0.45, cda: 0.75, cla: 0.12, crr: 0.013, fr: 1.65, rr: 1.7, damp: 0.7, arb: [26, 22], grip: 1.09, ice: 1.1, drift: 1.05, brk: 1.50, bias: 0.61 },
+};

@@ -4,46 +4,50 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { clamp, lerp, smooth } from './noise.js';
 import { patch } from './shared.js';
+import { SPECS } from './specs.js';
+import { derive } from './physics.js';
 
 // deck: [z, height] along the centre of the bonnet and boot. cabin: windscreen base, roof front, roof rear, rear glass base.
-export const CARS = [
+const LOOKS = [
   { id: 'kestrel', cls: 'Supercars', face: 'mouth', rim: 'five', scoop: 1, louver: 1, crest: 0.05, visor: 1, name: 'Kestrel RS', kind: 'Mid-engine supercar', L: 4.5, W: 2.0, H: 1.14, wb: 2.68, R: 0.345, tw: 0.27, off: 0.02, low: 0.13,
     deck: [[2.25, 0.5], [2.05, 0.6], [1.5, 0.7], [0.9, 0.8], [0, 0.86], [-0.9, 0.95], [-1.7, 0.95], [-2.1, 0.92], [-2.25, 0.84]], cabin: [1.2, 0.22, -0.45, -1.75], tuck: 0.6, spokes: 5, wing: 0, ducts: 1, light: 'blade', tail: 'strip', color: 0xd63a12,
-    top: 92, acc: 11.5, grip: 1.16, ice: 0.9, awd: 0.35, drift: 0.9 },
+   },
   { id: 'nordwind', cls: 'Supercars', face: 'duct', rim: 'mesh', crest: 0.055, name: 'Nordwind Turbo', kind: 'Rear-engine coupe', L: 4.5, W: 1.9, H: 1.3, wb: 2.46, R: 0.345, tw: 0.27, off: -0.04, low: 0.15,
     deck: [[2.25, 0.56], [2.1, 0.68], [1.6, 0.8], [1.0, 0.86], [0, 0.9], [-0.9, 0.95], [-1.6, 0.94], [-2.1, 0.84], [-2.25, 0.72]], cabin: [1.02, 0.22, -0.5, -1.95], tuck: 0.66, spokes: 10, wing: 0.55, ducts: 0, light: 'round', tail: 'strip', color: 0xe8b21a,
-    top: 86, acc: 10.8, grip: 1.12, ice: 1.05, awd: 0.45, drift: 0.8 },
+   },
   { id: 'corsair', cls: 'Grand tourers', face: 'oval', rim: 'y', crest: 0.045, name: 'Corsair GT', kind: 'Front-engine grand tourer', L: 4.72, W: 1.96, H: 1.27, wb: 2.75, R: 0.355, tw: 0.28, off: 0.12, low: 0.14,
     deck: [[2.36, 0.58], [2.15, 0.7], [1.6, 0.84], [0.8, 0.92], [0, 0.93], [-1.0, 0.95], [-1.7, 0.98], [-2.2, 0.97], [-2.36, 0.88]], cabin: [0.55, -0.22, -0.95, -2.05], tuck: 0.66, spokes: 7, wing: 0.18, ducts: 1, light: 'blade', tail: 'rings', color: 0x1c4fa8,
-    top: 90, acc: 10.2, grip: 1.06, ice: 0.85, awd: 0, drift: 1.15 },
+   },
   { id: 'meridian', cls: 'Sport sedans', face: 'bars', rim: 'mesh', crest: 0.02, name: 'Meridian S', kind: 'Executive sedan', L: 4.95, W: 1.88, H: 1.45, wb: 2.95, R: 0.345, tw: 0.24, off: 0.08, low: 0.17,
     deck: [[2.47, 0.66], [2.3, 0.78], [1.8, 0.92], [1.0, 1.0], [0, 1.0], [-1.0, 1.02], [-1.7, 1.06], [-2.3, 1.05], [-2.47, 0.94]], cabin: [1.02, 0.28, -0.95, -1.75], tuck: 0.76, spokes: 10, wing: 0, ducts: 0, light: 'angel', tail: 'strip', color: 0x22262c, sedan: 1,
-    top: 74, acc: 7.8, grip: 0.98, ice: 1.05, awd: 0.5, drift: 0.85 },
+   },
   { id: 'halden', cls: 'Sport sedans', face: 'wide', rim: 'five', crest: 0.03, name: 'Halden V8', kind: 'Muscle sedan', L: 4.85, W: 1.92, H: 1.43, wb: 2.85, R: 0.355, tw: 0.27, off: 0.08, low: 0.15,
     deck: [[2.42, 0.7], [2.3, 0.84], [1.8, 0.95], [1.0, 1.01], [0, 1.0], [-1.0, 1.02], [-1.7, 1.05], [-2.25, 1.06], [-2.42, 0.94]], cabin: [0.92, 0.22, -0.88, -1.66], tuck: 0.76, spokes: 5, wing: 0.13, ducts: 1, light: 'angel', tail: 'rings', color: 0x7d1220, sedan: 1,
-    top: 80, acc: 9.2, grip: 1.0, ice: 0.9, awd: 0, drift: 1.2 },
+   },
   { id: 'varg', cls: 'Sport sedans', face: 'wide', rim: 'turbine', crest: 0.035, name: 'Varg Rally', kind: 'All-wheel-drive rally sedan', L: 4.5, W: 1.86, H: 1.47, wb: 2.6, R: 0.335, tw: 0.24, off: 0.08, low: 0.2,
     deck: [[2.25, 0.7], [2.1, 0.84], [1.65, 0.95], [1.0, 1.02], [0, 1.02], [-1.0, 1.05], [-1.6, 1.09], [-2.1, 1.08], [-2.25, 0.96]], cabin: [1.0, 0.3, -0.85, -1.55], tuck: 0.78, spokes: 6, wing: 0.62, ducts: 1, light: 'angel', tail: 'L', color: 0x2f7fd0, sedan: 1, rally: 1,
-    top: 72, acc: 9.6, grip: 1.04, ice: 1.4, awd: 0.5, drift: 0.95 },
+   },
   { id: 'aurelion', cls: 'Hypercars', name: 'Aurelion W16', kind: 'Quad-turbo grand hypercar', L: 4.56, W: 2.05, H: 1.21, wb: 2.71, R: 0.362, tw: 0.31, off: 0.03, low: 0.12,
     deck: [[2.28, 0.58], [2.1, 0.71], [1.6, 0.82], [0.95, 0.89], [0, 0.92], [-0.9, 0.99], [-1.55, 1.03], [-2.05, 0.98], [-2.28, 0.87]], cabin: [1.12, 0.25, -0.5, -1.9], tuck: 0.62, wing: 0.12, light: 'quad', tail: 'strip', color: 0x1c56b4, accent: 0x0a0c10,
-    face: 'arch', rim: 'y', scoop: 1, louver: 1, crest: 0.05, visor: 1, cline: 1, top: 119, acc: 13.6, grip: 1.18, ice: 1.0, awd: 0.48, drift: 0.8 },
+    face: 'arch', rim: 'y', scoop: 1, louver: 1, crest: 0.05, visor: 1, cline: 1,},
   { id: 'njord', cls: 'Hypercars', name: 'Njord One', kind: 'Megawatt hybrid hypercar', L: 4.5, W: 2.04, H: 1.12, wb: 2.7, R: 0.355, tw: 0.31, off: 0.02, low: 0.11,
     deck: [[2.25, 0.47], [2.05, 0.6], [1.55, 0.73], [0.95, 0.8], [0, 0.84], [-0.9, 0.93], [-1.6, 0.95], [-2.05, 0.92], [-2.25, 0.82]], cabin: [1.3, 0.3, -0.35, -1.75], tuck: 0.58, wing: 0.42, light: 'blade', tail: 'strip', color: 0xe4e9ed, accent: 0x111417,
-    face: 'mouth', rim: 'turbine', scoop: 1, louver: 1, crest: 0.065, visor: 1, stripe: 1, top: 122, acc: 13.9, grip: 1.21, ice: 0.86, awd: 0.3, drift: 0.85 },
+    face: 'mouth', rim: 'turbine', scoop: 1, louver: 1, crest: 0.065, visor: 1, stripe: 1,},
   { id: 'rossano', cls: 'Supercars', name: 'Rossano SV', kind: 'Twin-turbo V8 berlinetta', L: 4.6, W: 1.98, H: 1.19, wb: 2.65, R: 0.355, tw: 0.29, off: 0.02, low: 0.12,
     deck: [[2.3, 0.47], [2.1, 0.61], [1.6, 0.75], [0.95, 0.83], [0, 0.87], [-0.9, 0.97], [-1.6, 0.99], [-2.1, 0.95], [-2.3, 0.85]], cabin: [1.16, 0.2, -0.45, -1.9], tuck: 0.61, wing: 0, light: 'blade', tail: 'rings', color: 0xc00f18,
-    face: 'wide', rim: 'five', scoop: 1, louver: 1, crest: 0.07, top: 98, acc: 12.3, grip: 1.18, ice: 0.88, awd: 0.1, drift: 1.05 },
+    face: 'wide', rim: 'five', scoop: 1, louver: 1, crest: 0.07,},
   { id: 'torrente', cls: 'Supercars', name: 'Torrente V12', kind: 'Mid-engine wedge', L: 4.8, W: 2.06, H: 1.13, wb: 2.7, R: 0.36, tw: 0.31, off: 0.04, low: 0.11,
     deck: [[2.4, 0.43], [2.2, 0.53], [1.6, 0.69], [1.0, 0.8], [0, 0.87], [-0.9, 0.97], [-1.7, 1.0], [-2.2, 0.96], [-2.4, 0.87]], cabin: [1.38, 0.15, -0.4, -2.05], tuck: 0.58, wing: 0.2, light: 'y', tail: 'y', color: 0x8fbf1a,
-    face: 'wedge', rim: 'turbine', scoop: 1, louver: 1, crest: 0.04, visor: 1, top: 99, acc: 12.6, grip: 1.17, ice: 0.95, awd: 0.42, drift: 0.9 },
+    face: 'wedge', rim: 'turbine', scoop: 1, louver: 1, crest: 0.04, visor: 1,},
   { id: 'valken', cls: 'Grand tourers', name: 'Valken GT', kind: 'Long-bonnet V8 coupe', L: 4.6, W: 1.98, H: 1.27, wb: 2.63, R: 0.355, tw: 0.29, off: 0.02, low: 0.13,
     deck: [[2.3, 0.62], [2.15, 0.75], [1.6, 0.87], [0.8, 0.94], [0, 0.95], [-1.0, 0.97], [-1.6, 1.0], [-2.1, 0.96], [-2.3, 0.86]], cabin: [0.42, -0.28, -0.95, -2.02], tuck: 0.64, wing: 0.45, light: 'angel', tail: 'strip', color: 0x3d454d,
-    face: 'slats', rim: 'y', crest: 0.055, top: 90, acc: 11.0, grip: 1.13, ice: 0.85, awd: 0, drift: 1.12 },
+    face: 'slats', rim: 'y', crest: 0.055,},
   { id: 'brenner', cls: 'Sport sedans', name: 'Brenner S6', kind: 'Twin-turbo sport sedan', L: 4.96, W: 1.94, H: 1.44, wb: 2.96, R: 0.362, tw: 0.28, off: 0.1, low: 0.14,
     deck: [[2.48, 0.7], [2.32, 0.83], [1.8, 0.95], [1.0, 1.01], [0, 1.0], [-1.0, 1.03], [-1.7, 1.07], [-2.3, 1.07], [-2.48, 0.96]], cabin: [0.95, 0.2, -0.95, -1.78], tuck: 0.75, wing: 0.1, light: 'angel', tail: 'L', color: 0x1f5fae, sedan: 1,
-    face: 'twin', rim: 'y', crest: 0.04, ducts: 1, top: 87, acc: 10.9, grip: 1.09, ice: 1.1, awd: 0.4, drift: 1.05 },
+    face: 'twin', rim: 'y', crest: 0.04, ducts: 1,},
 ];
+// how a car looks and how it drives, in one record; top is worked out from engine, gearing and drag
+export const CARS = LOOKS.map((l) => { const c = { ...l, ...SPECS[l.id] }; c.top = derive(c).top; return c; });
 export const CLASSES = ['Hypercars', 'Supercars', 'Grand tourers', 'Sport sedans'];
 export const COLORS = [0xd63a12, 0xe8b21a, 0x1c4fa8, 0x7d1220, 0xe9edf0, 0x22262c, 0x1f6b4a, 0x8c949c];
 

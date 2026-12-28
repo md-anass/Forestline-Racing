@@ -57,7 +57,7 @@ export async function init() {
   game.demo = new Demolition({ scene: game.scene, T: game.T, U, CARS, COLORS, makeCar, Vehicle, poseV, crumple, sound, flash, shake: (v) => { game.shake = Math.max(game.shake, v); }, snap: () => { G.snapCam = true; game.tracks.clear(); }, done: demoDone });
   await step('Opening the garage', 0.86); game.garage = new Garage(game.R, game.scene, game.T, ORDER, (i) => makeCar(CARS[i], CARS[i].color, { fancy: game.q.fancy }));
   game.carI = clamp(store.car | 0, 0, CARS.length - 1); game.colI = store.color ?? -1; game.time = TIMES[store.time] ? store.time : 'dawn';
-  game.player = new Vehicle(CARS[game.carI], game.world); G.map = drawMap();
+  game.player = new Vehicle(CARS[game.carI], game.world); aids(); G.map = drawMap();
   setCar(); setTime(game.time); buildUI(); resize(); addEventListener('resize', resize); toMenu();
   await step('Warming up shaders', 0.95); frame(performance.now(), true);
   $('#load').classList.add('gone'); game.last = performance.now(); requestAnimationFrame(loop);
@@ -73,6 +73,8 @@ export function arch() {
 }
 export const colorOf = (i) => (game.colI < 0 ? CARS[i].color : COLORS[game.colI]);
 export function setCar() { game.car && game.car.dispose(); const c = CARS[game.carI]; game.car = makeCar(c, colorOf(game.carI), { player: true, fancy: true, hi: true }); game.scene.add(game.car.root); if (game.event === 'demo') attachKit(game.car, game.kit); game.player.setSpec(c); store.car = game.carI; store.color = game.colI; save(); }
+// driver aids and gearbox, as saved in Settings
+export function aids() { game.player.abs = store.abs !== false; game.player.tc = store.tc !== false; game.player.manual = store.gearbox === 'manual'; }
 export function setTime(k) {
   game.time = k; const t = TIMES[k]; G.sunD = game.sky.set(t, G.hdr[k]).clone(); game.sun.color.setRGB(...t.sun); game.sun.intensity = t.sunI; game.scene.fog.color.setRGB(...t.fog); game.scene.fog.density = t.fogD; game.lakes.dirty = true;
   const a = 0.32 + 0.1 * t.sunI; U.uSnowLit.value.setRGB(lerp(t.zen[0] + t.hor[0], t.sun[0], 0.5) * a * (t.night > 0.5 ? 0.3 : 1.2), lerp(t.zen[1] + t.hor[1], t.sun[1], 0.5) * a * (t.night > 0.5 ? 0.35 : 1.2), lerp(t.zen[2] + t.hor[2], t.sun[2], 0.6) * a * (t.night > 0.5 ? 0.4 : 1.2));

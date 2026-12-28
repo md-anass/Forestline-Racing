@@ -5,7 +5,8 @@ import { parkInside, parkOutside, startEvent, toMenu } from './race.js';
 import { KITS, attachKit } from './kits.js';
 import { bestText } from './hud.js';
 import { CARS, CLASSES, COLORS } from './cars.js';
-import { setCar, setTime } from './main.js';
+import { aids, setCar, setTime } from './main.js';
+import { bench, derive } from './physics.js';
 import { clamp } from './noise.js';
 import { CITY, GN, HALF } from './world.js';
 import { TIMES } from './sky.js';
@@ -33,7 +34,7 @@ export function pickCar(i) { if (i === game.carI && game.car) return; game.carI 
 export function stepCar(d) { pickCar(ORDER[(ORDER.indexOf(game.carI) + d + ORDER.length) % ORDER.length]); }
 export function showKits() { $('#kits .row').innerHTML = Object.entries(KITS).map(([k, v]) => `<button data-kit="${k}" aria-pressed="${k === game.kit}">${v.name}</button>`).join(''); $('#kits p').textContent = KITS[game.kit].text; $$('[data-kit]').forEach((b) => { b.onclick = () => { game.kit = store.kit = b.dataset.kit; save(); attachKit(game.car, game.kit); showKits(); }; }); }
 export function showCar() {
-  const c = CARS[game.carI], T = Math.max(...CARS.map((c) => c.top)), A = Math.max(...CARS.map((c) => c.acc)); $('#cname').textContent = c.name; $('#ckind').textContent = c.kind; const S = [['Top speed', c.top / T, `${Math.round(c.top * 3.6)} km/h`], ['Acceleration', c.acc / A, ''], ['Road grip', (c.grip - 0.7) / 0.52, ''], ['Ice grip', c.ice / 1.4, '']]; $('#stats').innerHTML = S.map(([n, v, t]) => `<div><span>${n}</span><em><u style="transform:scaleX(${clamp(v)})"></u></em><small>${t}</small></div>`).join(''); $$('[data-col]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.col === game.colI));
+  const c = CARS[game.carI], T = Math.max(...CARS.map((c) => c.top)), B = CARS.map(bench), b = B[game.carI], best = (k) => Math.min(...B.map((x) => x[k])), d = derive(c); $('#cname').textContent = c.name; $('#ckind').textContent = c.kind; $('#cspec').textContent = `${c.engine}, ${d.drive}, ${c.gears.length} gears, ${c.mass} kg`; const S = [['Top speed', c.top / T, `${Math.round(c.top * 3.6)} km/h`], ['0-100 km/h', best('t100') / b.t100, `${b.t100.toFixed(1)} s`], ['Power', b.hp / Math.max(...B.map((x) => x.hp)), `${Math.round(b.hp)} hp`], ['100-0 km/h', best('stop') / b.stop, `${Math.round(b.stop)} m`], ['Road grip', (c.grip - 0.7) / 0.52, ''], ['Ice grip', c.ice / 1.4, '']]; $('#stats').innerHTML = S.map(([n, v, t]) => `<div><span>${n}</span><em><u style="transform:scaleX(${clamp(v)})"></u></em><small>${t}</small></div>`).join(''); $$('[data-col]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.col === game.colI));
   $('#classes').innerHTML = CLASSES.map((k) => `<button data-cls="${k}" aria-pressed="${k === c.cls}">${k}</button>`).join(''); $$('[data-cls]').forEach((b) => { b.onclick = () => pickCar(ORDER.find((i) => CARS[i].cls === b.dataset.cls)); });
   $('#carlist').innerHTML = ORDER.filter((i) => CARS[i].cls === c.cls).map((i) => `<button data-car="${i}" aria-pressed="${i === game.carI}">${CARS[i].name}</button>`).join(''); $$('[data-car]').forEach((b) => { b.onclick = () => { const i = +b.dataset.car; pickCar(i); const n = $(`[data-car="${i}"]`); if (n) n.focus(); }; });
 }
@@ -54,6 +55,8 @@ export function buildUI() {
   $$('.times').forEach((el) => { el.innerHTML = Object.entries(TIMES).map(([k, t]) => `<button data-time="${k}">${t.name}</button>`).join(''); }); $$('[data-time]').forEach((b) => { b.onclick = () => setTime(b.dataset.time); b.setAttribute('aria-pressed', b.dataset.time === game.time); });
   $('#slowno').onclick = () => { $('#slow').hidden = true; }; $('#slowyes').onclick = () => $('[data-q=low]').click();
   $('#quality').innerHTML = Object.entries(QUALITY).map(([k, v]) => `<button data-q="${k}" aria-pressed="${k === game.qk}">${v.name}</button>`).join(''); $$('[data-q]').forEach((b) => { b.onclick = () => { store.quality = b.dataset.q; save(); location.search = ''; if (!location.search) location.reload(); }; });
+  $('#gearbox').innerHTML = [['auto', 'Automatic'], ['manual', 'Manual']].map(([k, n]) => `<button data-gb="${k}" aria-pressed="${k === (store.gearbox === 'manual' ? 'manual' : 'auto')}">${n}</button>`).join(''); $$('[data-gb]').forEach((b) => { b.onclick = () => { store.gearbox = b.dataset.gb; save(); aids(); $$('[data-gb]').forEach((x) => x.setAttribute('aria-pressed', x === b)); }; });
+  $('#aids').innerHTML = [['abs', 'ABS'], ['tc', 'Traction control']].map(([k, n]) => `<label><input type="checkbox" data-aid="${k}"${store[k] !== false ? ' checked' : ''}>${n}</label>`).join(''); $$('[data-aid]').forEach((i) => { i.onchange = () => { store[i.dataset.aid] = i.checked; save(); aids(); }; });
   const names = { reflections: 'Planar reflections', dynamic: 'Live car reflections', ripples: 'Water ripples', shadows: 'Soft shadows', sss: 'Subsurface scattering', normals: 'Normal maps', particles: 'Particles', ao: 'Ambient occlusion', vol: 'Volumetric light', blur: 'Motion blur', bloom: 'Bloom', grade: 'Colour grading' };
   $('#fx').innerHTML = Object.entries(names).map(([k, n]) => `<label><input type="checkbox" data-fx="${k}" checked>${n}</label>`).join(''); $$('[data-fx]').forEach((i) => { i.onchange = () => setFx(i.dataset.fx, i.checked ? 1 : 0); });
   $('#resume').onclick = () => pause(false); $('#restart').onclick = () => startEvent(game.event); $('#quit').onclick = toMenu; $('#again').onclick = () => startEvent(game.event); $('#rmenu').onclick = toMenu; showCar();
