@@ -1,0 +1,140 @@
+// Snowy spruce, bare birch and rocks. Close trees are real geometry; distant ones are
+// billboards photographed from that same geometry at start-up.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { rng, Noise } from './noise.js';
+import { HALF } from './world.js';
+import { patch, sssGLSL } from './shared.js';
+
+const paint = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+
+function spruce() {
+  const r = rng(3), P = [], Nn = [], UV = [], C = [], I = [], H = 10;
+  const quad = (a, y, len, w, droop, shade) => {
+    const ca = Math.cos(a), sa = Math.sin(a), o = P.length / 3;
+    for (let k = 0; k <= 2; k++) for (const s of [-1, 1]) {
+      const t = k / 2, d = 0.02 + t * len, yy = y - droop * t * t * len + 0.12 * len * t, ww = w * (k === 0 ? 0.55 : 1);
+      P.push(ca * d - sa * s * ww, yy - Math.abs(ww) * 0.18, sa * d + ca * s * ww); UV.push(s * 0.5 + 0.5, t * 0.98 + 0.01);
+      const n = new THREE.Vector3(ca * 0.6 - sa * s * 0.35, 0.75, sa * 0.6 + ca * s * 0.35).normalize(); Nn.push(n.x, n.y, n.z);
+      const c = shade * (0.5 + 0.5 * t); C.push(c, c, c);
+    }
+    for (let k = 0; k < 2; k++) { const q = o + k * 2; I.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+  };
+  const L = 16;
+  for (let l = 0; l < L; l++) {
+    const t = l / (L - 1), y = 1.3 + t * (H - 2.1), len = 2.75 * Math.pow(1 - t, 0.8) + 0.5, m = l > 12 ? 5 : 8;
+    for (let k = 0; k < m; k++) quad((k / m) * 6.283 + l * 1.1 + r() * 0.35, y + r() * 0.35, len * (0.85 + r() * 0.3), len * 0.38 + 0.12, 0.55 - t * 0.25, 0.7 + 0.3 * t);
+  }
+  for (let k = 0; k < 3; k++) { const a = k * 2.1, o = P.length / 3; for (const [s, y] of [[-0.42, H - 1.5], [0.42, H - 1.5], [-0.1, H + 0.45], [0.1, H + 0.45]]) { P.push(Math.cos(a) * s, y, Math.sin(a) * s); Nn.push(0, 1, 0); UV.push(s > 0 ? 0.9 : 0.1, y > H ? 0.98 : 0.3); C.push(1, 1, 1); } I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
+  const trunk = paint(new THREE.CylinderGeometry(0.05, 0.24, H, 6, 1, true).translate(0, H / 2, 0), 0xffffff);
+  return [g, trunk];
+}
+function birch() {
+  const r = rng(12), parts = [], up = new THREE.Vector3(0, 1, 0);
+  const limb = (p, d, len, rad, depth) => {
+    const g = new THREE.CylinderGeometry(rad * 0.55, rad, len, depth ? 3 : 6, 1, true).translate(0, len / 2, 0);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d)).translate(p.x, p.y, p.z);
+    parts.push(paint(g, depth > 1 ? 0x8d8583 : depth ? 0xc9c4c0 : 0xffffff));
+    if (depth > 2) return;
+    const n = depth === 0 ? 9 : 4;
+    for (let k = 0; k < n; k++) {
+      const t = depth === 0 ? 0.35 + 0.62 * (k / n) : 0.3 + 0.7 * r(), a = k * 2.4 + r(), e = 0.5 + r() * 0.35;
+      const nd = d.clone().multiplyScalar(1 - e * 0.35).add(new THREE.Vector3(Math.cos(a) * e, 0.15, Math.sin(a) * e)).normalize();
+      limb(p.clone().addScaledVector(d, len * t), nd, len * (depth === 0 ? 0.36 * (1.25 - t * 0.6) : 0.55), rad * 0.42, depth + 1);
+    }
+  };
+  limb(new THREE.Vector3(), new THREE.Vector3(0.03, 1, 0.02).normalize(), 9, 0.15, 0);
+  return mergeGeometries(parts);
+}
+function rock() {
+  const N = new Noise(4), g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.45 * N.fbm(x * 1.3 + z, y * 1.3 + 4 - z, 3); p.setXYZ(i, x * k * 1.15, y * k * 0.75, z * k); }
+  g.computeVertexNormals(); return g;
+}
+const backlit = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', sssGLSL('.9, 1., .72', 0.5, 2.2)); };
+
+export class Forest {
+  constructor(renderer, scene, world, T) {
+    this.w = world; this.last = new THREE.Vector2(1e9, 0); this.near = 110; this.far = 800;
+    const leaf = patch(new THREE.MeshStandardMaterial({ map: T.bough, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 }), (s) => {
+      backlit(s);
+      s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if( ! gl_FrontFacing ) diffuseColor.rgb *= vec3( .3, .36, .32 );')
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize( vNormal );'); // keep fluffy outward normals on both sides
+    }, 'leaf');
+    const bark = patch(new THREE.MeshStandardMaterial({ map: T.bark.map, normalMap: T.bark.normalMap, roughness: 1 }), null, 'std');
+    const white = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, color: 0xd8d4d0 }), backlit, 'birch');
+    const stone = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: T.rock.map, normalMap: T.rock.normalMap, roughnessMap: T.rock.orm, aoMap: T.rock.orm }), (s) => {
+      s.vertexShader = 'varying float vUp;\n' + s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vUp = ( mat3( instanceMatrix ) * objectNormal ).y / length( instanceMatrix[1].xyz );');
+      s.fragmentShader = 'varying float vUp;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .86, .9, .96 ), smoothstep( .35, .62, vUp + ( diffuseColor.g - .2 ) ) );');
+    }, 'stone');
+    this.near0 = 0; const [sg, st] = spruce(), bg = birch(), rg = rock();
+    const inst = (g, m, n, cast = true) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.castShadow = cast; o.receiveShadow = true; o.count = 0; scene.add(o); return o; };
+    this.meshes = [[inst(sg, leaf, 1100), inst(st, bark, 1100)], [inst(bg, white, 420)], [inst(rg, stone, 500)]];
+    this.meshes[0][1].instanceMatrix = this.meshes[0][0].instanceMatrix;
+    this.caps = [1100, 420, 500];
+    // photograph the near trees for the distant billboards
+    this.imp = [this.impostor(renderer, scene, [[sg, leaf], [st, bark]], 12000), this.impostor(renderer, scene, [[bg, white]], 2500)];
+    for (const t of world.trees) if (t.type < 3) { t.c = Math.cos(t.rot) * t.s; t.n = Math.sin(t.rot) * t.s; }
+  }
+  impostor(renderer, scene, parts, max) {
+    const W = 7.4, H = 11.2, rt = new THREE.WebGLRenderTarget(256, 384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+    const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-W / 2, W / 2, H, 0, 0.1, 50); cam.position.set(0, 1.2, 20); cam.lookAt(0, 0, 0); cam.top = H + 0.9; cam.bottom = -0.05 + 0.3; cam.updateProjectionMatrix();
+    s.add(new THREE.AmbientLight(0xffffff, Math.PI));
+    for (const [g, m] of parts) s.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: m.map, alphaTest: m.alphaTest, side: THREE.DoubleSide, vertexColors: m.vertexColors, color: m.color })));
+    const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+    renderer.setClearColor(0x3b4a44, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(s, cam); renderer.setRenderTarget(null); renderer.setClearColor(cc, ca);
+    const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); g.index = q.index; g.attributes.position = q.attributes.position; g.attributes.uv = q.attributes.uv; g.attributes.normal = q.attributes.normal;
+    const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('ip', a); g.instanceCount = 0;
+    const m = patch(new THREE.MeshStandardMaterial({ map: rt.texture, alphaTest: 0.36, roughness: 0.9 }), (sh) => {
+      backlit(sh);
+      sh.vertexShader = 'attribute vec4 ip; varying float vH;\n' + sh.vertexShader
+        .replace('#include <beginnormal_vertex>', 'vec3 toC = cameraPosition - ip.xyz; toC.y = 0.; toC = normalize( toC ); vec3 rt = vec3( toC.z, 0., - toC.x ); vH = position.y;\n vec3 objectNormal = normalize( rt * position.x * 1.7 + vec3( 0., .55, 0. ) + toC * .6 );')
+        .replace('#include <begin_vertex>', `float flip = fract( ip.x * 7.3 ) > .5 ? 1. : -1.; vec3 transformed = ip.xyz + ( rt * position.x * ${W.toFixed(1)} * flip + vec3( 0., position.y * ${(H + 0.65).toFixed(2)} , 0. ) ) * ip.w;`);
+      sh.fragmentShader = 'varying float vH;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .45 + .55 * vH; reflectedLight.directDiffuse *= .55 + .45 * vH;');
+    }, 'imp');
+    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; scene.add(mesh); mesh.userData.max = max; return mesh;
+  }
+  update(x, z, force) {
+    if (!force && Math.hypot(x - this.last.x, z - this.last.y) < 9) return;
+    this.last.set(x, z);
+    const w = this.w, B = w.BN, R = this.far, n2 = this.near * this.near, r2 = 260 * 260, f2 = R * R, c = [0, 0, 0], fc = [0, 0];
+    const i0 = Math.max(0, Math.floor((x + HALF - R) / 64)), i1 = Math.min(B - 1, Math.floor((x + HALF + R) / 64)), j0 = Math.max(0, Math.floor((z + HALF - R) / 64)), j1 = Math.min(B - 1, Math.floor((z + HALF + R) / 64));
+    // walk outward from the centre ring by ring so the closest trees win when a buffer fills up
+    const ci = Math.floor((x + HALF) / 64), cj = Math.floor((z + HALF) / 64), rings = Math.ceil(R / 64) + 1;
+    for (let k = 0; k <= rings; k++) for (let j = Math.max(j0, cj - k); j <= Math.min(j1, cj + k); j++) for (let i = Math.max(i0, ci - k); i <= Math.min(i1, ci + k); i++) {
+      if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== k) continue;
+      for (const id of w.buckets[j * B + i]) {
+        const t = w.trees[id]; if (t.type > 2) continue;
+        const dx = t.x - x, dz = t.z - z, d = dx * dx + dz * dz;
+        if ((d < n2 || (t.type === 2 && d < r2)) && c[t.type] < this.caps[t.type]) {
+          const m = this.meshes[t.type][0].instanceMatrix.array, o = c[t.type]++ * 16;
+          m[o] = t.c; m[o + 1] = 0; m[o + 2] = -t.n; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = t.s; m[o + 6] = 0; m[o + 7] = 0; m[o + 8] = t.n; m[o + 9] = 0; m[o + 10] = t.c; m[o + 11] = 0; m[o + 12] = t.x; m[o + 13] = t.y; m[o + 14] = t.z; m[o + 15] = 1;
+        } else if (t.type < 2 && d < f2 && (d < f2 * 0.3 || t.q < 0.6)) {
+          const im = this.imp[t.type]; if (fc[t.type] >= im.userData.max) continue;
+          const a = im.geometry.attributes.ip.array, o = fc[t.type]++ * 4; a[o] = t.x; a[o + 1] = t.y; a[o + 2] = t.z; a[o + 3] = t.s * (d > f2 * 0.3 ? 1.12 : 1);
+        }
+      }
+    }
+    this.meshes.forEach((ms, k) => ms.forEach((m) => { m.count = c[k]; m.instanceMatrix.needsUpdate = true; }));
+    this.imp.forEach((m, k) => { m.geometry.instanceCount = fc[k]; const a = m.geometry.attributes.ip; a.clearUpdateRanges(); a.addUpdateRange(0, fc[k] * 4); a.needsUpdate = true; });
+  }
+}
+
+// Log cabins with lit windows along the shores, and reflective snow poles along the roads
+export function props(scene, world, T, G) {
+  const box = (w, h, d, x, y, z, c) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c).toNonIndexed();
+  const roof = (() => { const s = new THREE.Shape([new THREE.Vector2(-3.9, 0), new THREE.Vector2(3.9, 0), new THREE.Vector2(0, 2.9)]); return (d, y, c, k = 1) => { const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2).scale(k, k, 1).translate(0, y, 0); return paint(g, c); }; })();
+  const body = mergeGeometries([box(6, 5, 7, 0, 0.5, 0, 0x6e4a30), box(6.3, 2.6, 7.3, 0, -0.8, 0, 0x59595e), roof(7, 3, 0x6e4a30, 0.78), roof(8.2, 3.12, 0xeef3fa), box(0.9, 2.4, 0.9, 1.7, 5.4, -1.8, 0x59595e), box(1.1, 0.25, 1.1, 1.7, 6.7, -1.8, 0xeef3fa), box(1.1, 2.1, 0.1, -1.6, 1.55, 3.53, 0x2e2019), box(6, 0.25, 1.8, 0, 0.45, 4.3, 0x5b4633)]);
+  const win = mergeGeometries([box(1.5, 1.1, 0.06, 1.2, 1.9, 3.53, 0xffffff), box(0.06, 1.1, 1.4, 3.03, 1.9, 1.4, 0xffffff), box(0.06, 1.1, 1.4, 3.03, 1.9, -1.4, 0xffffff), box(0.06, 1.1, 1.4, -3.03, 1.9, 0, 0xffffff)]);
+  const mb = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), null, 'std'), mw = (G.window = new THREE.MeshBasicMaterial({ color: 0xffb057 }));
+  const a = new THREE.InstancedMesh(body, mb, world.cabins.length), b = new THREE.InstancedMesh(win, mw, world.cabins.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+  world.cabins.forEach((c, i) => { m.compose(new THREE.Vector3(c.x, c.y + 0.6, c.z), q.setFromAxisAngle(Y, c.rot), new THREE.Vector3(c.s, c.s, c.s)); a.setMatrixAt(i, m); b.setMatrixAt(i, m); });
+  a.castShadow = a.receiveShadow = true; a.frustumCulled = b.frustumCulled = false; scene.add(a, b);
+  const pole = mergeGeometries([paint(new THREE.CylinderGeometry(0.045, 0.05, 1.5, 5).translate(0, 0.75, 0), 0xd8421a), paint(new THREE.CylinderGeometry(0.055, 0.055, 0.2, 5).translate(0, 1.25, 0), 0xffffff)]), pts = [];
+  for (const r of world.roads) for (let i = 4; i < r.n - 4; i += 9) for (const s of [-1, 1]) {
+    let dx = r.a[(i + 1) * 2] - r.a[i * 2], dz = r.a[(i + 1) * 2 + 1] - r.a[i * 2 + 1]; const l = Math.hypot(dx, dz), x = r.a[i * 2] + (dz / l) * 7.4 * s, z = r.a[i * 2 + 1] - (dx / l) * 7.4 * s;
+    if (world.roadAt(x, z).d < 7) continue; pts.push([x, r.h[i] - 0.25, z]);
+  }
+  const p = new THREE.InstancedMesh(pole, mb, pts.length); pts.forEach((c, i) => p.setMatrixAt(i, m.makeTranslation(...c))); p.frustumCulled = false; p.castShadow = false; scene.add(p);
+}

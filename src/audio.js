@@ -1,0 +1,30 @@
+// All sound is synthesised: engine, tyres, wind and race beeps.
+export class Sound {
+  start() {
+    if (this.c) { this.c.resume(); return; }
+    const c = (this.c = new (window.AudioContext || window.webkitAudioContext)()), g = (this.g = c.createGain()); g.gain.value = 0.5; g.connect(c.destination);
+    this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.eng = c.createGain(); this.eng.gain.value = 0; this.lp.connect(this.eng); this.eng.connect(g);
+    this.osc = [['sawtooth', 0.5, 0.4], ['square', 0.25, 0.22], ['sawtooth', 1.01, 0.2], ['triangle', 2, 0.15]].map(([t, m, v]) => { const o = c.createOscillator(), k = c.createGain(); o.type = t; k.gain.value = v; o.connect(k); k.connect(this.lp); o.start(); return [o, m]; });
+    const b = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const noise = (type, f, q) => { const s = c.createBufferSource(), fl = c.createBiquadFilter(), k = c.createGain(); s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; k.gain.value = 0; s.connect(fl); fl.connect(k); k.connect(g); s.start(); return [k, fl]; };
+    this.wind = noise('lowpass', 500, 0.3); this.tyre = noise('bandpass', 900, 0.8);
+  }
+  update(v, thr, on) {
+    if (!this.c) return; const t = this.c.currentTime, f = 45 + v.rpm * 190;
+    for (const [o, m] of this.osc) o.frequency.setTargetAtTime(f * m * 1.5, t, 0.03);
+    this.lp.frequency.setTargetAtTime(260 + v.rpm * 1500 + thr * 900, t, 0.05); this.eng.gain.setTargetAtTime(on ? 0.1 + thr * 0.13 : 0, t, 0.06);
+    this.wind[0].gain.setTargetAtTime(on ? Math.min(0.3, v.speed * v.speed * 0.00006) : 0.01, t, 0.1); this.wind[1].frequency.setTargetAtTime(300 + v.speed * 14, t, 0.1);
+    this.tyre[0].gain.setTargetAtTime(on && !v.air ? Math.min(0.3, v.slip * 0.5 + (v.surf === 1 ? v.speed * 0.003 : 0)) : 0, t, 0.05); this.tyre[1].frequency.setTargetAtTime(v.surf === 0 ? 1100 : v.surf === 1 ? 420 : 2300, t, 0.05);
+  }
+  siren(v) { if (!this.c) return; if (!this.sr) { if (!v) return; const o = this.c.createOscillator(), l = this.c.createOscillator(), lg = this.c.createGain(); this.sr = this.c.createGain(); this.sr.gain.value = 0; o.type = 'triangle'; o.frequency.value = 900; l.frequency.value = 0.45; lg.gain.value = 330; l.connect(lg); lg.connect(o.frequency); o.connect(this.sr); this.sr.connect(this.g); o.start(); l.start(); } this.sr.gain.setTargetAtTime(v * 0.16, this.c.currentTime, 0.15); }
+  beep(f, d = 0.15) { if (!this.c) return; const o = this.c.createOscillator(), k = this.c.createGain(), t = this.c.currentTime; o.frequency.value = f; k.gain.setValueAtTime(0.16, t); k.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(k); k.connect(this.g); o.start(); o.stop(t + d); }
+  burst(type, f0, f1, d, v) { // filtered noise that sweeps and fades
+    if (!this.c || v < 0.02) return; const c = this.c, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), k = c.createGain(); if (!this.nb) { this.nb = c.createBuffer(1, c.sampleRate, c.sampleRate); const n = this.nb.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1; }
+    s.buffer = this.nb; f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + d); k.gain.setValueAtTime(v, t); k.gain.exponentialRampToValueAtTime(0.001, t + d); s.connect(f); f.connect(k); k.connect(this.g); s.start(t, Math.random() * 0.4); s.stop(t + Math.min(d, 0.58));
+  }
+  shot(v) { this.burst('bandpass', 2600, 500, 0.08, v * 0.5); }
+  whoosh(v) { this.burst('bandpass', 500, 2200, 0.5, v * 0.5); }
+  boom(v) { this.burst('lowpass', 1800, 60, 0.58, v * 1.3); this.thump(v); }
+  knock(v, metal) { this.burst('bandpass', metal ? 1900 : 700, metal ? 420 : 160, metal ? 0.22 : 0.12, v * 0.8); if (metal && this.c) { const t = this.c.currentTime, o = this.c.createOscillator(), k = this.c.createGain(); o.type = 'triangle'; o.frequency.value = 340 + Math.random() * 420; k.gain.setValueAtTime(v * 0.12, t); k.gain.exponentialRampToValueAtTime(0.0008, t + 0.45); o.connect(k); k.connect(this.g); o.start(t); o.stop(t + 0.5); } }
+  thump(a) { if (!this.c) return; const o = this.c.createOscillator(), k = this.c.createGain(), t = this.c.currentTime; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(35, t + 0.2); k.gain.setValueAtTime(a * 0.6, t); k.gain.exponentialRampToValueAtTime(0.001, t + 0.25); o.connect(k); k.connect(this.g); o.start(); o.stop(t + 0.3); }
+}
