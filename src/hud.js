@@ -1,6 +1,6 @@
 // Speed, position, messages and the minimap.
 import { CITY, GN, HALF, SIZE } from './world.js';
-import { $, G, fmt, game, store } from './state.js';
+import { $, G, ctl, fmt, game, store } from './state.js';
 import { clamp } from './noise.js';
 import { POOLS } from './water.js';
 import { bestKey } from './race.js';
@@ -12,8 +12,10 @@ export function drawMap() {
   g.putImageData(im, 0, 0); g.fillStyle = '#123f52'; for (const [x, z, r] of POOLS) { g.beginPath(); g.arc((x + HALF) / k, (z + HALF) / k, (r * 0.86) / k, 0, 7); g.fill(); } g.strokeStyle = '#1a1e24'; g.lineWidth = 2.4; for (const r of game.world.roads) { g.beginPath(); for (let i = 0; i <= r.n; i++) { const o = (i % r.n) * 2; if (i === r.n && !r.closed) break; g.lineTo((r.a[o] + HALF) / k, (r.a[o + 1] + HALF) / k); } g.stroke(); } const X = (v) => (v + HALF) / k; g.fillStyle = '#59626d'; g.fillRect(X(CITY.x0), X(CITY.z0), (CITY.x1 - CITY.x0) / k, (CITY.z1 - CITY.z0) / k); g.fillStyle = '#c9b8a4'; for (const b of game.world.boxes) if (b.solid) g.fillRect(X(b.x0), X(b.z0), (b.x1 - b.x0) / k, (b.z1 - b.z0) / k); return c;
 }
 export function flash(t, d = 1.2) { $('#msg').textContent = t; $('#msg').classList.add('on'); game.flashT = d; }
+let limit = 0;
 export function hud(dt) {
   if (game.flashT > 0 && (game.flashT -= dt) <= 0) $('#msg').classList.remove('on'); game.hudT += dt; if (game.hudT < 0.05) return; game.hudT = 0; const p = game.player;
+  if (p.manual && p.erpm > p.d.red * 0.99 && p.g < p.d.ratio.length && game.state === 'drive' && ctl.throttle > 0.5) { if ((limit += 0.05) > 0.6) { flash('Shift up: X', 0.6); limit = 0; } } else limit = 0; // sitting on the rev limiter
   $('#kmh').textContent = Math.round(p.speed * 3.6); $('#gear').textContent = p.gear || 'R'; $('#rev').style.transform = `scaleX(${p.rpm})`; $('#dmg').textContent = game.car.damage > 0.01 ? `Damage ${Math.round(game.car.damage * 100)}%` : ''; $('#rev').classList.toggle('hot', p.rpm > 0.88); $('#surf').textContent = p.air ? 'Airborne' : ['Asphalt', 'Snow', 'Ice', 'Water'][p.surf];
   if (game.race) { $('#pos').textContent = game.race.pos || 6; $('#lap').textContent = game.race.laps > 1 ? `Lap ${game.race.lap} of ${game.race.laps}` : `${Math.round(clamp((game.race.dist - game.race.start) / (game.race.end - game.race.start)) * 100)}% complete`; $('#rt').textContent = fmt(game.race.t); } else $('#warn').hidden = true;
   if (game.world.arena) { const c = $('#map'), g = c.getContext('2d'); game.demo.map(g, c.width); arrow(g, c.width); return; }
