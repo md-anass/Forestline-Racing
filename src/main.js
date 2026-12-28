@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { $, $$, G, ORDER, V3, ctl, fx, game, save, sound, step, store, tmp, tmp2 } from './state.js';
 import { QUALITY } from './config.js';
-import { U, installAir, installSoftShadows } from './shared.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { U, installAir, installSoftShadows, patch } from './shared.js';
 import { loadPhotos } from './photo.js';
 import { makeTextures } from './textures.js';
 import { World } from './world.js';
@@ -40,12 +41,12 @@ export async function init() {
   await step('Starting the renderer', 0.05);
   game.R = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: false, powerPreference: 'high-performance' });
   game.R.outputColorSpace = THREE.LinearSRGBColorSpace; game.R.toneMapping = THREE.NoToneMapping; game.R.info.autoReset = false;
-  const gl = game.R.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
+  const gl = (G.gl = game.R.getContext()), ext = gl.getExtension('WEBGL_debug_renderer_info'), gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
   const url = new URLSearchParams(location.search).get('q');
   game.qk = url || store.quality || (/Intel.*(HD|UHD)|SwiftShader|Basic Render|Mali|Adreno/i.test(gpu) ? 'low' : /RTX|RX [67]/i.test(gpu) ? 'high' : 'medium'); if (!QUALITY[game.qk]) game.qk = 'medium'; game.q = QUALITY[game.qk];
   installSoftShadows(game.q.taps, game.qk !== 'low'); installAir();
   game.scene = new THREE.Scene(); game.scene.fog = new THREE.FogExp2(0xffffff, 0.0005); game.cam = new THREE.PerspectiveCamera(58, 1, 0.3, 5200);
-  await step('Painting snow, rock, ice and asphalt', 0.15); await step('Unpacking photo textures and skies', 0.18); const photo = await loadPhotos(); G.hdr = photo ? photo.hdr : {}; game.T = makeTextures(photo);
+  await step('Painting snow, rock, ice and asphalt', 0.15); await step('Unpacking photo textures and skies', 0.18); const photo = await loadPhotos(); G.hdr = photo ? photo.hdr : {}; game.T = makeTextures(photo); for (const t of new Set(Object.values(game.T).flatMap((x) => (x.isTexture ? [x] : Object.values(x).filter((y) => y && y.isTexture))))) if (t.anisotropy > 1) t.anisotropy = game.q.aniso;
   await step('Raising mountains and freezing lakes', 0.35); game.world = new World();
   await step('Planting the forest', 0.55); game.world.scatter();
   await step('Building terrain', 0.65); game.terrain = new Terrain(game.scene, game.world, game.T); game.lakes = new Lakes(game.R, game.scene, game.world, game.T, U);
@@ -54,19 +55,27 @@ export async function init() {
   game.sky = new Sky(game.R, game.scene); game.sun = new THREE.DirectionalLight(0xffffff, 3); game.sun.castShadow = true; game.sun.shadow.mapSize.set(game.q.shadow, game.q.shadow); game.sun.shadow.bias = -0.0012; game.sun.shadow.normalBias = 0.05;
   const s = (game.sun.userData.ext = game.qk === 'low' ? 48 : 64); Object.assign(game.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 420 }); game.scene.add(game.sun, game.sun.target);
   game.R.shadowMap.enabled = true; game.R.shadowMap.type = THREE.PCFSoftShadowMap; game.R.shadowMap.autoUpdate = false;
-  game.spot = new THREE.SpotLight(0xf2f0e6, 0, 120, 0.7, 0.9, 0.55); game.scene.add(game.spot, game.spot.target);
+  game.spot = new THREE.SpotLight(0xf4f1e6, 0, 130, 0.9, 1, 0.5); game.scene.add(game.spot, game.spot.target);
   game.snow = new Snowfall(game.scene, game.q.snow); game.spray = new Spray(game.scene, game.T.puff, game.qk === 'low' ? 220 : 420); game.tracks = new Tracks(game.scene); game.post = new Post(game.R, game.q);
   G.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: game.T.blob, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 12); G.blob.frustumCulled = false; G.blob.renderOrder = 54; G.blob.count = 0; game.scene.add(G.blob);
-  G.gates = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.13, 3.4, 8).translate(0, 1.7, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 0.5, 0.06) }), 120); G.gates.count = 0; G.gates.frustumCulled = false; game.scene.add(G.gates);
+  G.gates = new THREE.InstancedMesh(markerGeo(), markerMat(), 120); G.gates.count = 0; G.gates.frustumCulled = false; game.scene.add(G.gates);
   G.arch = arch(); G.arch.visible = false; game.scene.add(G.arch); G.brk = new Breaks(game.scene, game.world, G.city, G.props, G.gates, { spray: game.spray, sound, eye: () => game.cam.position }); G.solids = new Solids(game.scene, game.world, G.props.parked); G.debris = new Debris(game.scene); G.glow = new Glow(game.scene); G.chips = new Chips(game.scene); G.cull = new Cull(game.scene.children, 95, game.q.see); const br = G.brk.reset.bind(G.brk); G.brk.reset = () => { br(); G.solids.reset(); G.debris.clear(); G.chips.clear(); };
   game.demo = new Demolition({ scene: game.scene, T: game.T, U, CARS, COLORS, makeCar, Vehicle, poseV, crumple, sound, flash, shake: (v) => { game.shake = Math.max(game.shake, v); }, snap: () => { G.snapCam = true; game.tracks.clear(); }, done: demoDone });
   await step('Opening the garage', 0.86); game.garage = new Garage(game.R, game.scene, game.T, ORDER, (i) => makeCar(CARS[i], CARS[i].color, { fancy: game.q.fancy }));
   game.carI = clamp(store.car | 0, 0, CARS.length - 1); game.colI = store.color ?? -1; game.time = TIMES[store.time] ? store.time : 'dawn';
   game.player = new Vehicle(CARS[game.carI], game.world); aids(); G.map = drawMap();
-  setCar(); setTime(game.time); buildUI(); resize(); addEventListener('resize', resize); toMenu();
+  setCar(); setTime(game.time); buildUI(); if (game.qk === 'low') { setFx('blur', 0); $('[data-fx=blur]').checked = false; } resize(); addEventListener('resize', resize); toMenu();
   await step('Warming up shaders', 0.95); frame(performance.now(), true);
   $('#load').classList.add('gone'); game.last = performance.now(); requestAnimationFrame(loop);
 }
+// Course marker: a slim banded post on a rubber foot, with a flag panel that shows from both sides
+function markerGeo() {
+  const P = [], tint = (g, r, k, b) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = r; a[i * 3 + 1] = k; a[i * 3 + 2] = b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); P.push(g); }, or = [0.85, 0.17, 0.015], wh = [0.8, 0.8, 0.78], dk = [0.02, 0.02, 0.022];
+  tint(new THREE.CylinderGeometry(0.2, 0.26, 0.14, 14).translate(0, 0.07, 0), ...dk); for (let i = 0; i < 8; i++) tint(new THREE.CylinderGeometry(0.055, 0.055, 0.4, 10, 1, i < 7).translate(0, 0.34 + i * 0.4, 0), ...(i % 2 ? wh : or));
+  tint(new THREE.BoxGeometry(0.62, 0.82, 0.03).translate(0, 2.92, 0), ...or); for (let i = 0; i < 2; i++) for (const s of [-1, 1]) tint(new THREE.BoxGeometry(0.44, 0.09, 0.036).rotateZ(s * 0.62).translate(s * 0.15, 2.82 + i * 0.26, 0), ...wh);
+  return mergeGeometries(P);
+}
+const markerMat = () => patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45 }), (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * .35;'); }, 'marker');
 export function arch() {
   const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.6 }), c = document.createElement('canvas'); c.width = 1024; c.height = 96; const x = c.getContext('2d');
   m.onBeforeCompile = (s) => { s.uniforms.uSoft = U.uSoft; };
@@ -88,9 +97,9 @@ export function setTime(k) {
 // The arena brings its own light after dark
 export function floodlit() { if (TIMES[game.time].night > 0.5) game.scene.environmentIntensity *= 4.5; else if (game.time === 'dusk') game.scene.environmentIntensity *= 1.4; }
 export function resize() {
-  const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, game.qk === 'ultra' ? 2 : 1); game.R.setPixelRatio(pr); game.R.setSize(w, h, false); game.cam.aspect = w / h; game.cam.updateProjectionMatrix(); scaleTo(game.dyn);
+  const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4.2e6 / (w * h))); game.R.setPixelRatio(pr); game.R.setSize(w, h, false); game.cam.aspect = w / h; game.cam.updateProjectionMatrix(); scaleTo(game.dyn);
 }
-export function scaleTo(d) { game.dyn = d; const w = game.R.domElement.width * game.q.scale * d, h = game.R.domElement.height * game.q.scale * d; game.post.resize(w, h, game.q.samples); game.lakes.resize(game.R.domElement.width * game.q.refl, game.R.domElement.height * game.q.refl); game.snow.m.uniforms.h.value = game.spray.m.uniforms.h.value = G.glow.mat.uniforms.h.value = h; game.demo && game.demo.scale(h); }
+export function scaleTo(d) { game.dyn = d; const W = game.R.domElement.width, H = game.R.domElement.height, k = Math.min(game.q.scale, Math.sqrt((game.q.cap * 1e6) / (W * H))) * d, w = Math.round(W * k), h = Math.round(H * k); game.post.resize(w, h, game.q.samples); game.lakes.resize(innerWidth * game.q.refl, innerHeight * game.q.refl); game.snow.m.uniforms.h.value = game.spray.m.uniforms.h.value = G.glow.mat.uniforms.h.value = h; game.demo && game.demo.scale(h); }
 export function loop(t) { requestAnimationFrame(loop); frame(t); }
 export function frame(now, warm) {
   let dt = warm ? 0.016 : Math.min(0.1, Math.max(0.001, (now - game.last) / 1000)); const real = warm ? dt : Math.min(1, Math.max(0.001, (now - game.last) / 1000)); game.histT += real; game.last = now;
@@ -105,22 +114,22 @@ export function frame(now, warm) {
   const p = game.player, menu = game.state === 'menu';
   poseV(game.car, p); if (menu) game.car.wheels[0].rotation.y = game.car.wheels[1].rotation.y = 0.35; const open = game.world === game.openWorld; if (open) G.city.update(game.clock);
   if (dt && !game.world.garage) ripples(dt); if (game.world.garage) game.garage.fill(game.carI); else if (game.world.arena) { game.demo.draw(dt); game.demo.hud(dt, game.cam, $); } else { G.props.update(game.clock); G.brk.update(dt, p.x, p.z); G.solids.update(); G.floes.update(p, game.clock, dt, G.rip); }
-  game.car.M.tail.emissiveIntensity = ctl.brake || ctl.hand ? 6 : 1; game.car.M.head.emissiveIntensity = G.lamp ? 10 : 3.5;
+  game.car.M.tail.emissiveIntensity = ctl.brake || ctl.hand ? 5 : 1.2; game.car.M.head.emissiveIntensity = G.lamp ? 9 : 2.2;
   G.debris.update(dt, game.world); G.chips.update(dt, game.world); camera(dt || 0.0001, menu); game.spray.update(dt);
-  const fx2 = Math.sin(p.yaw), fz = Math.cos(p.yaw); /* the light sits higher than the lamps do: at bumper height the road would be lit so flat that it stays black */ game.spot.position.set(p.x + fx2 * 1.6, p.y + 3.4, p.z + fz * 1.6); game.spot.target.position.set(p.x + fx2 * 22, p.y - 0.4 + Math.sin(p.pitch) * 21, p.z + fz * 22); game.spot.intensity = G.lamp * 52;
+  const fx2 = Math.sin(p.yaw), fz = Math.cos(p.yaw); /* the light sits higher than the lamps do: at bumper height the road would be lit so flat that it stays black */ game.spot.position.set(p.x + fx2 * 0.4, p.y + 3.4, p.z + fz * 0.4); game.spot.target.position.set(p.x + fx2 * 22, p.y - 0.4 + Math.sin(p.pitch) * 21, p.z + fz * 22); game.spot.intensity = G.lamp * 46;
   blobs();
-  if (open) { game.terrain.update(game.cam.position.x, game.cam.position.z, game.q.detail, warm ? 400 : 2); game.forest.update(game.cam.position.x, game.cam.position.z, warm); }
+  if (open) { G.city.sort(game.cam.position.x, game.cam.position.z); game.terrain.update(game.cam.position.x, game.cam.position.z, game.q.detail, warm ? 400 : 2); game.forest.update(game.cam.position.x, game.cam.position.z, warm); }
   // keep the shadow box ahead of the camera and snapped to whole texels so shadows do not shimmer
   const ex = game.sun.userData.ext, tx = (2 * ex) / game.q.shadow; game.cam.getWorldDirection(tmp); tmp.y = 0; tmp.normalize().multiplyScalar(ex * 0.62).add(game.cam.position); tmp.y = p.y;
   tmp2.copy(G.sunD); const right = new V3(0, 1, 0).cross(tmp2).normalize(), up = tmp2.clone().cross(right), a = Math.round(tmp.dot(right) / tx) * tx, b = Math.round(tmp.dot(up) / tx) * tx, c = tmp.dot(tmp2);
   game.sun.target.position.set(0, 0, 0).addScaledVector(right, a).addScaledVector(up, b).addScaledVector(tmp2, c); game.sun.position.copy(game.sun.target.position).addScaledVector(tmp2, 220); game.R.shadowMap.needsUpdate = !!fx.shadows;
   game.sky.dome.material.uniforms.time.value = game.clock; game.snow.m.uniforms.c.value.copy(game.cam.position); game.snow.o.visible = game.spray.o.visible = !!fx.particles && !game.world.garage;
   game.R.info.reset(); game.scene.updateMatrixWorld(); game.cam.updateMatrixWorld(); game.cam.matrixWorldInverse.copy(game.cam.matrixWorld).invert();
-  if (open) G.cull.update(game.cam); G.glow.update(game.cam, G.lamp, dt, game.world.garage); game.lakes.render(game.cam, [G.glow.o, G.glow.w, game.snow.o, game.spray.o, game.tracks.o, G.blob]); game.R.setRenderTarget(game.post.main); game.R.clear(); game.R.render(game.scene, game.cam);
+  if (open) G.cull.update(game.cam); G.glow.update(game.cam, G.lamp, dt, game.world.garage); game.lakes.render(game.cam, [G.glow.o, G.glow.w, game.snow.o, game.spray.o, game.tracks.o, G.blob]); game.R.setRenderTarget(game.post.main); game.R.clear(); game.lakes.watch = open; game.R.render(game.scene, game.cam); game.lakes.watch = false;
   if (game.camMode !== 2 || menu) { if (dynAt.distanceToSquared(game.car.root.position) > 900) G.dyn.full = true; dynAt.copy(game.car.root.position); G.dyn.update(p.x, p.y + 0.8, p.z, [game.car.root, G.glow.o, G.glow.w, game.snow.o, game.spray.o, game.tracks.o, G.blob], [...game.forest.meshes.flat()]); }
   const lp = tmp2.set(p.x + fx2 * 1.9, p.y + 0.7, p.z + fz * 1.9), ld = tmp.set(p.x + fx2 * 30, p.y + 0.2 + Math.sin(p.pitch) * 28, p.z + fz * 30).sub(lp).normalize(); game.post.render(game.cam, game.sun, G.look || TIMES[game.time], { sunD: G.sunD, time: game.clock, dt: real, lp, ld, lampI: G.lamp * 0.5, speed: menu ? 0 : clamp(p.speed / 90) });
   sound.update(p, ctl.throttle, game.state === 'drive' || game.state === 'count'); if (!menu) hud(dt);
-  if (!warm) { game.hist.push(real); if (game.hist.length > 40 || (game.histT > 3 && game.hist.length > 8)) { const m = game.hist.slice().sort((x, y) => x - y)[game.hist.length >> 1]; game.fps = 1 / m; game.hist = []; game.histT = 0; if (document.visibilityState === 'visible' && !G.lock && game.qk !== 'low' && !G.told && (game.slow = m > 1 / 15 ? game.slow + 1 : 0) >= 3) { G.told = true; $('#slow').hidden = false; } $('#fps').textContent = `${Math.round(game.fps)} fps`; if (document.visibilityState === 'visible' && !G.lock) { game.adapt = m > 1 / 28 ? game.adapt - 1 : m < 1 / 50 ? game.adapt + 1 : 0; if (game.adapt <= -2 && game.dyn > 0.6) { scaleTo(Math.max(0.6, game.dyn - 0.12)); game.adapt = 0; } else if (game.adapt >= 5 && game.dyn < 1) { scaleTo(Math.min(1, game.dyn + 0.08)); game.adapt = 0; } } } }
+  if (!warm) { game.hist.push(real); if (game.hist.length > 40 || (game.histT > 3 && game.hist.length > 8)) { const m = game.hist.slice().sort((x, y) => x - y)[game.hist.length >> 1]; game.fps = 1 / m; game.hist = []; game.histT = 0; if (document.visibilityState === 'visible' && !G.lock && game.qk !== 'low' && !G.told && (game.slow = m > 1 / 15 ? game.slow + 1 : 0) >= 3) { G.told = true; $('#slow').hidden = false; } $('#fps').textContent = `${Math.round(game.fps)} fps`; if (document.visibilityState === 'visible' && !G.lock) { game.adapt = m > 1 / 28 ? game.adapt - 1 : m < 1 / 50 ? game.adapt + 1 : 0; if (game.adapt <= -2 && game.dyn > 0.76) { scaleTo(Math.max(0.76, game.dyn - 0.12)); game.adapt = 0; } else if (game.adapt >= 5 && game.dyn < 1) { scaleTo(Math.min(1, game.dyn + 0.08)); game.adapt = 0; } } } }
 }
 window.modeState = () => ({ mode: game.mode, cops: game.cops.map((c) => [c.v.x | 0, c.v.z | 0, +c.v.speed.toFixed(1)]), ghost: game.ghost && { n: game.ghost.n, play: !!game.ghost.play } });
 window.game = { G, startEvent, setTime, toMenu, setFx, frame, scaleTo, get s() { return { modeK: game.modeK, mapK: game.mapK, viewK: game.viewK, garage: game.garage, player: game.player, car: game.car, race: game.race, rivals: game.rivals, fps: game.fps, dyn: game.dyn, qk: game.qk, info: game.R.info, cam: game.cam, world: game.world, terrain: game.terrain, lakes: game.lakes, forest: game.forest, state: game.state, demo: game.demo, ctl, post: game.post, R: game.R }; }, view, setCar: (i) => { game.carI = i; game.colI = -1; setCar(); if (game.world.garage) parkInside(); showCar(); }, orbit: (o) => { game.orbit = o; }, camMode: (m) => { game.camMode = m; } };

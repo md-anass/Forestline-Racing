@@ -10,7 +10,7 @@ export const TIMES = {
     grade: { lift: [0.0, 0.002, 0.004], gamma: [1, 1, 1], gain: [1.01, 1.0, 0.995], sat: 1.1, con: 1.06 } },
   dusk: { name: 'Crimson dusk', bright: 0.44, az: 2.5, el: 0.13, sun: [1, 0.5, 0.28], sunI: 4.6, zen: [0.1, 0.13, 0.36], hor: [0.9, 0.46, 0.36], fog: [0.46, 0.36, 0.44], fogSun: [1.1, 0.55, 0.32], fogD: 0.0006, mist: 0.3, env: 0.85, exp: 1.12, cloud: 0.62, night: 0.12, vol: 0.9,
     grade: { lift: [0.004, 0.003, 0.014], gamma: [1.0, 0.99, 1.01], gain: [1.03, 0.99, 0.98], sat: 1.04, con: 1.05 } },
-  night: { name: 'Polar night', az: 0.8, el: 0.5, sun: [0.62, 0.74, 1], sunI: 0.8, zen: [0.007, 0.013, 0.032], hor: [0.032, 0.06, 0.1], fog: [0.026, 0.045, 0.072], fogSun: [0.05, 0.075, 0.11], fogD: 0.0006, mist: 0.25, env: 1.25, exp: 1.85, cloud: 0.25, night: 1, vol: 0.45,
+  night: { name: 'Polar night', az: 0.8, el: 0.5, sun: [0.62, 0.74, 1], sunI: 0.8, zen: [0.007, 0.013, 0.032], hor: [0.032, 0.06, 0.1], fog: [0.026, 0.045, 0.072], fogSun: [0.05, 0.075, 0.11], fogD: 0.0006, mist: 0.25, env: 2.5, exp: 1.9, cloud: 0.25, night: 1, vol: 0.45,
     grade: { lift: [0.0, 0.004, 0.01], gamma: [1.0, 1.0, 1.02], gain: [0.98, 1.0, 1.04], sat: 1.0, con: 1.04 } },
 };
 const FSQ = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
@@ -36,7 +36,7 @@ void main(){
     float band = 0.;
     for( int i=0;i<3;i++ ){ float o = float(i) * 1.7, e = .2 + float(i) * .13 + .16 * sin( a * 2. + w * 4. + o );
       band += exp( - max( d.y - e, 0. ) * 5.5 ) * smoothstep( e - .03, e + .02, d.y ) * ( .35 + .65 * n( vec2( a * 38. + w * 14. + o, o ) ) ) * smoothstep( .3, .75, n( vec2( a * 1.7 + o, o * 3. ) ) ); }
-    c += mix( vec3( .08, 1., .42 ), vec3( .45, .2, .95 ), smoothstep( .25, .8, d.y ) ) * band * .3;
+    c += mix( vec3( .14, .72, .42 ), vec3( .36, .24, .7 ), smoothstep( .25, .8, d.y ) ) * band * .24;
   }
   if( hdr > .5 ){ vec3 s = texture2D( tH, vec2( fract( vUv.x + hRot ), 1. - vUv.y ) ).rgb * hGain; float m = max( s.r, max( s.g, s.b ) ); c = s * min( 1., 7. / max( m, .001 ) ); }
   c = mix( c, fogC, smoothstep( mix( .1, .05, hdr ), -.015, d.y ) );

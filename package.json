@@ -12,7 +12,8 @@
     "test:driving": "node tests/driving.mjs",
     "test:handling": "node tests/handling.mjs --check",
     "test:collisions": "node tests/collisions.mjs",
-    "test:ai": "node tests/drivers.mjs"
+    "test:ai": "node tests/drivers.mjs",
+    "test:tracks": "node tests/tracks.mjs"
   },
   "keywords": [],
   "author": "",

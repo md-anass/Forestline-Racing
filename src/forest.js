@@ -75,7 +75,7 @@ const backlit = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <
 export class Forest {
   constructor(renderer, scene, world, T) {
     this.w = world; this.last = new THREE.Vector2(1e9, 0); this.near = 110; this.far = 800;
-    const leaf = patch(new THREE.MeshStandardMaterial({ map: T.bough, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 }), (s) => {
+    const leaf = patch(new THREE.MeshStandardMaterial({ map: T.bough, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 }), (s) => {
       backlit(s);
       s.vertexShader = OWN + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n #ifdef USE_INSTANCING\n vOwn = own( floor( instanceMatrix[3].xz * 8. ) / 8. ); transformed.xz *= .84 + .34 * vOwn.y;\n #endif');
       s.fragmentShader = 'varying vec2 vOwn;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + tone + '\n if( ! gl_FrontFacing ) diffuseColor.rgb *= vec3( .3, .36, .32 );')
@@ -88,7 +88,7 @@ export class Forest {
       s.fragmentShader = 'varying float vUp;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .86, .9, .96 ), smoothstep( .35, .62, vUp + ( diffuseColor.g - .2 ) ) );');
     }, 'stone');
     this.near0 = 0; const [sg, st] = spruce(), bg = birch(), rg = rock(), [pg, pt] = pine();
-    const inst = (g, m, n, cast = true) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.castShadow = cast; o.receiveShadow = true; o.count = 0; scene.add(o); return o; };
+    const inst = (g, m, n, cast = true) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.castShadow = cast; o.receiveShadow = true; o.count = 0; o.renderOrder = 3; scene.add(o); return o; };
     this.meshes = [[inst(sg, leaf, 1100), inst(st, bark, 1100)], [inst(bg, white, 420)], [inst(rg, stone, 500)], [inst(pg, leaf, 500), inst(pt, bark, 500)]]; // the last is a second look for type 0
     for (const k of [0, 3]) this.meshes[k][1].instanceMatrix = this.meshes[k][0].instanceMatrix;
     this.caps = [1100, 420, 500, 500];
@@ -97,7 +97,7 @@ export class Forest {
     const N = new Noise(31); for (const t of world.trees) if (t.type < 3) { t.c = Math.cos(t.rot) * t.s; t.n = Math.sin(t.rot) * t.s; t.look = t.type === 0 && N.fbm(t.x / 170, t.z / 170, 2) + N.n(t.x * 0.37, t.z * 0.37) * 0.35 > 0.12 ? 3 : t.type; } // pines grow in loose groups
   }
   impostor(renderer, scene, parts, max) {
-    const W = 7.4, H = 11.2, rt = new THREE.WebGLRenderTarget(256, 384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+    const W = 7.4, H = 11.2, rt = new THREE.WebGLRenderTarget(384, 576, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
     const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-W / 2, W / 2, H, 0, 0.1, 50); cam.position.set(0, 1.2, 20); cam.lookAt(0, 0, 0); cam.top = H + 0.9; cam.bottom = -0.05 + 0.3; cam.updateProjectionMatrix();
     s.add(new THREE.AmbientLight(0xffffff, Math.PI));
     for (const [g, m] of parts) s.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: m.map, alphaTest: m.alphaTest, side: THREE.DoubleSide, vertexColors: m.vertexColors, color: m.color })));
@@ -105,14 +105,14 @@ export class Forest {
     renderer.setClearColor(0x3b4a44, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(s, cam); renderer.setRenderTarget(null); renderer.setClearColor(cc, ca);
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); g.index = q.index; g.attributes.position = q.attributes.position; g.attributes.uv = q.attributes.uv; g.attributes.normal = q.attributes.normal;
     const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('ip', a); g.instanceCount = 0;
-    const m = patch(new THREE.MeshStandardMaterial({ map: rt.texture, alphaTest: 0.36, roughness: 0.9 }), (sh) => {
+    const m = patch(new THREE.MeshStandardMaterial({ map: rt.texture, alphaTest: 0.36, alphaToCoverage: true, roughness: 0.9 }), (sh) => {
       backlit(sh);
       sh.vertexShader = OWN + 'attribute vec4 ip; varying float vH;\n' + sh.vertexShader
         .replace('#include <beginnormal_vertex>', 'vec3 toC = cameraPosition - ip.xyz; toC.y = 0.; toC = normalize( toC ); vec3 rt = vec3( toC.z, 0., - toC.x ); vH = position.y;\n vec3 objectNormal = normalize( rt * position.x * 1.7 + vec3( 0., .55, 0. ) + toC * .6 );')
         .replace('#include <begin_vertex>', `vOwn = own( floor( ip.xz * 8. ) / 8. ); float flip = fract( ip.x * 7.3 ) > .5 ? 1. : -1.; vec3 transformed = ip.xyz + ( rt * position.x * ${W.toFixed(1)} * flip * ( .84 + .34 * vOwn.y ) + vec3( 0., position.y * ${(H + 0.65).toFixed(2)} , 0. ) ) * ip.w;`);
       sh.fragmentShader = 'varying float vH; varying vec2 vOwn;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>' + tone).replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .45 + .55 * vH; reflectedLight.directDiffuse *= .55 + .45 * vH;');
     }, 'imp');
-    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; scene.add(mesh); mesh.userData.max = max; return mesh;
+    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 42; scene.add(mesh); mesh.userData.max = max; return mesh;
   }
   update(x, z, force) {
     if (!force && Math.hypot(x - this.last.x, z - this.last.y) < 9) return;

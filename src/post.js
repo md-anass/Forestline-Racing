@@ -1,5 +1,6 @@
 // Post-processing: one half-resolution pass shares the depth buffer between ambient occlusion and
-// volumetric light, then bloom, motion blur, tone mapping, colour grading and edge smoothing.
+// volumetric light, then bloom, motion blur, tone mapping, colour grading and edge smoothing. The last pass writes the
+// screen's own pixels, so nothing after it (the browser included) stretches the picture.
 import * as THREE from 'three';
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0., 1. ); }';
 const M = (fs, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, defines, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
@@ -54,7 +55,8 @@ export class Post {
         vec4 c0 = texture2D( tC, vUv ); vec3 c = c0.rgb; float n = ign( gl_FragCoord.xy );
         if( uBlur > .5 && c0.a > .5 ){ // blur along each pixel's motion since the last frame; the player's car (alpha 0) stays sharp
           vec4 h = iVP * vec4( vUv * 2. - 1., texture2D( tD, vUv ).r * 2. - 1., 1. ); vec4 p = pVP * vec4( h.xyz / h.w, 1. );
-          vec2 vel = ( vUv - ( p.xy / p.w * .5 + .5 ) ) * str; float l = length( vel ); vel *= min( 1., .03 / max( l, 1e-5 ) );
+          vec2 vel = ( vUv - ( p.xy / p.w * .5 + .5 ) ) * str; vec2 e = ( vUv - .5 ) * vec2( 2., 1.7 ); vel *= smoothstep( .45, 1.15, length( e ) ); // the road ahead stays sharp, only the edges of the view streak
+          float l = length( vel ); vel *= min( 1., .014 / max( l, 1e-5 ) );
           if( l > .0008 ){ float w = 1.; for( int i = 0; i < MB_N; i ++ ){ float t = ( float( i ) + n ) / float( MB_N ) - .5; vec4 s = texture2D( tC, vUv + vel * t ); float k = step( .5, s.a ); c += min( s.rgb, vec3( 30. ) ) * k; w += k; } c /= w; }
         }
         vec4 f = texture2D( tF, vUv ); c *= mix( 1., f.r, .85 );
@@ -70,13 +72,19 @@ export class Post {
         float lm = L( m ), la = L( a ), lb = L( b ), lc = L( c ), ld = L( d ), lo = min( lm, min( min( la, lb ), min( lc, ld ) ) ), hi = max( lm, max( max( la, lb ), max( lc, ld ) ) );
         vec2 g = vec2( - ( ( la + lb ) - ( lc + ld ) ), ( la + lc ) - ( lb + ld ) ); float r = max( ( la + lb + lc + ld ) * .03, .008 ); g = clamp( g / ( min( abs( g.x ), abs( g.y ) ) + r ), -7., 7. ) * px;
         vec3 A = .5 * ( texture2D( t, vUv - g / 6. ).rgb + texture2D( t, vUv + g / 6. ).rgb ), B = A * .5 + .25 * ( texture2D( t, vUv - g * .5 ).rgb + texture2D( t, vUv + g * .5 ).rgb ); float lB = L( B );
-        vec3 o = lB < lo || lB > hi ? A : B; if( hi - lo < .05 ) o = m + ( m - ( a + b + c + d ) * .25 ) * .6; gl_FragColor = vec4( o, 1. ); }`, { t: v(null), px: v(new THREE.Vector2()) });
+        vec3 o = lB < lo || lB > hi ? A : B; if( hi - lo < .045 ) o = m; gl_FragColor = vec4( o, 1. ); }`, { t: v(null), px: v(new THREE.Vector2()) });
+    // Enlarging with a Catmull-Rom curve in five samples: keeps edges crisp where plain stretching smears them. Held
+    // between the samples it is made of, so it cannot draw bright or dark lines beside an edge.
+    this.out = M(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; void main(){ vec2 p = vUv / px, c = floor( p - .5 ) + .5, f = p - c, w0 = f * ( -.5 + f * ( 1. - .5 * f ) ), w1 = 1. + f * f * ( -2.5 + 1.5 * f ), w2 = f * ( .5 + f * ( 2. - 1.5 * f ) ), w3 = f * f * ( -.5 + .5 * f ), w = w1 + w2, m = ( c + w2 / w ) * px, a = ( c - 1. ) * px, b = ( c + 2. ) * px;
+      vec3 M0 = texture2D( t, m ).rgb, N = texture2D( t, vec2( m.x, a.y ) ).rgb, S = texture2D( t, vec2( m.x, b.y ) ).rgb, W = texture2D( t, vec2( a.x, m.y ) ).rgb, E = texture2D( t, vec2( b.x, m.y ) ).rgb;
+      float k0 = w.x * w.y, kn = w.x * w0.y, ks = w.x * w3.y, kw = w0.x * w.y, ke = w3.x * w.y; vec3 o = ( M0 * k0 + N * kn + S * ks + W * kw + E * ke ) / ( k0 + kn + ks + kw + ke );
+      gl_FragColor = vec4( clamp( o, min( M0, min( min( N, S ), min( W, E ) ) ), max( M0, max( max( N, S ), max( W, E ) ) ) ), 1. ); }`, { t: v(null), px: v(new THREE.Vector2()) });
   }
   resize(w, h, samples) {
-    w = Math.max(16, w | 0); h = Math.max(16, h | 0); this.w = w; this.h = h; for (const k of ['main', 'f1', 'f2', 'ldr', 'b0', 'b1', 'b2', 'b3', 'u2', 'u1', 'u0']) this[k] && this[k].dispose();
+    w = Math.max(16, w | 0); h = Math.max(16, h | 0); this.w = w; this.h = h; for (const k of ['main', 'f1', 'f2', 'ldr', 'ldr2', 'b0', 'b1', 'b2', 'b3', 'u2', 'u1', 'u0']) this[k] && this[k].dispose();
     const rt = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o });
     const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); this.main = rt(w, h, { depthBuffer: true, depthTexture: dt, samples });
-    this.f1 = rt(w / 2, h / 2); this.f2 = rt(w / 2, h / 2); this.ldr = rt(w, h, { type: THREE.UnsignedByteType });
+    this.f1 = rt(w / 2, h / 2); this.f2 = rt(w / 2, h / 2); this.ldr = rt(w, h, { type: THREE.UnsignedByteType }); const cv = this.r.domElement; this.same = Math.abs(cv.width - w) < 2 && Math.abs(cv.height - h) < 2; this.ldr2 = this.same ? null : rt(w, h, { type: THREE.UnsignedByteType });
     this.b0 = rt(w / 4, h / 4); this.b1 = rt(w / 8, h / 8); this.b2 = rt(w / 16, h / 16); this.b3 = rt(w / 32, h / 32); this.u2 = rt(w / 16, h / 16); this.u1 = rt(w / 8, h / 8); this.u0 = rt(w / 4, h / 4); this.first = true;
   }
   pass(m, t) { this.quad.material = m; this.r.setRenderTarget(t); this.r.render(this.scene, this.cam); }
@@ -94,7 +102,7 @@ export class Post {
     }
     c.tC.value = this.main.texture; c.tF.value = this.f2.texture; c.tB.value = this.u0.texture; c.tD.value = this.main.depthTexture; c.iVP.value.copy(f.iVP.value); c.pVP.value.copy(this.prev);
     c.sunC.value.fromArray(t.sun).multiplyScalar(t.sunI); c.vol.value = o.vol ? t.vol : 0; c.ex.value = t.exp; c.lift.value.fromArray(t.grade.lift); c.gam.value.fromArray(t.grade.gamma); c.gain.value.fromArray(t.grade.gain); c.sat.value = t.grade.sat; c.con.value = t.grade.con;
-    c.uBlur.value = o.blur; c.uGrade.value = o.grade; c.bl.value = o.bloom ? 0.16 : 0; c.str.value = Math.min(1, 0.0105 / Math.max(info.dt, 0.006)); c.hurt.value = info.speed * 0.3;
-    this.pass(this.comp, this.ldr); this.aa.uniforms.t.value = this.ldr.texture; this.aa.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.aa, null); this.prev.copy(this.vp);
+    c.uBlur.value = o.blur; c.uGrade.value = o.grade; c.bl.value = o.bloom ? 0.1 : 0; c.str.value = Math.min(1, 0.008 / Math.max(info.dt, 0.006)); c.hurt.value = info.speed * 0.3;
+    this.pass(this.comp, this.ldr); this.aa.uniforms.t.value = this.ldr.texture; this.aa.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.aa, this.ldr2 || null); if (this.ldr2) { this.out.uniforms.t.value = this.ldr2.texture; this.out.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.out, null); } this.prev.copy(this.vp);
   }
 }
