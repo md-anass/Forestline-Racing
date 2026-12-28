@@ -1,4 +1,5 @@
 // Main menu, garage panel and settings.
+import { LEVELS } from './ai.js';
 import { $, $$, G, ORDER, fx, game, save, store } from './state.js';
 import { MAPS, MODES, QUALITY } from './config.js';
 import { parkInside, parkOutside, startEvent, toMenu } from './race.js';
@@ -56,6 +57,7 @@ export function buildUI() {
   $('#slowno').onclick = () => { $('#slow').hidden = true; }; $('#slowyes').onclick = () => $('[data-q=low]').click();
   $('#quality').innerHTML = Object.entries(QUALITY).map(([k, v]) => `<button data-q="${k}" aria-pressed="${k === game.qk}">${v.name}</button>`).join(''); $$('[data-q]').forEach((b) => { b.onclick = () => { store.quality = b.dataset.q; save(); location.search = ''; if (!location.search) location.reload(); }; });
   $('#gearbox').innerHTML = [['auto', 'Automatic'], ['manual', 'Manual']].map(([k, n]) => `<button data-gb="${k}" aria-pressed="${k === (store.gearbox === 'manual' ? 'manual' : 'auto')}">${n}</button>`).join(''); $$('[data-gb]').forEach((b) => { b.onclick = () => { store.gearbox = b.dataset.gb; save(); aids(); $$('[data-gb]').forEach((x) => x.setAttribute('aria-pressed', x === b)); }; });
+  $('#level').innerHTML = Object.entries(LEVELS).map(([k, v]) => `<button data-lv="${k}" aria-pressed="${k === (LEVELS[store.level] ? store.level : 'normal')}">${v.name}</button>`).join(''); $$('[data-lv]').forEach((b) => { b.onclick = () => { store.level = b.dataset.lv; save(); $$('[data-lv]').forEach((x) => x.setAttribute('aria-pressed', x === b)); }; });
   $('#aids').innerHTML = [['abs', 'ABS'], ['tc', 'Traction control']].map(([k, n]) => `<label><input type="checkbox" data-aid="${k}"${store[k] !== false ? ' checked' : ''}>${n}</label>`).join(''); $$('[data-aid]').forEach((i) => { i.onchange = () => { store[i.dataset.aid] = i.checked; save(); aids(); }; });
   const names = { reflections: 'Planar reflections', dynamic: 'Live car reflections', ripples: 'Water ripples', shadows: 'Soft shadows', sss: 'Subsurface scattering', normals: 'Normal maps', particles: 'Particles', ao: 'Ambient occlusion', vol: 'Volumetric light', blur: 'Motion blur', bloom: 'Bloom', grade: 'Colour grading' };
   $('#fx').innerHTML = Object.entries(names).map(([k, n]) => `<label><input type="checkbox" data-fx="${k}" checked>${n}</label>`).join(''); $$('[data-fx]').forEach((i) => { i.onchange = () => setFx(i.dataset.fx, i.checked ? 1 : 0); });

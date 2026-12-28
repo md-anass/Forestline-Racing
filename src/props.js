@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY } from './world.js';
 import { std } from './shared.js';
+import { PHASE, signal } from './ai.js';
 import { rng, lerp } from './noise.js';
 
 const SNOW = 0xeaf0f6, STEEL = 0x8b949c, DARK = 0x24282d, WOOD = 0x6b4a32;
@@ -87,7 +88,7 @@ export class Props {
   update(t) {
     const e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
     this.turbines.forEach((w, i) => { this.blades.setMatrixAt(i, this.M.compose(p.set(w.x + Math.sin(w.yaw) * 2.8, w.y + 47, w.z + Math.cos(w.yaw) * 2.8), q.setFromEuler(e.set(0, w.yaw, t * 0.9 + i)), one)); }); this.blades.instanceMatrix.needsUpdate = true;
-    const ph = Math.floor(t / 1.5) % 8; if (ph === this.phase) return; this.phase = ph; const c = new THREE.Color(), on = [[7, 0.5, 0.3], [6, 3.6, 0.3], [0.4, 6, 1.8]], off = [[0.12, 0.02, 0.02], [0.12, 0.08, 0.02], [0.02, 0.12, 0.05]];
-    for (let i = 0; i < this.bulb.count; i++) { const k = i % 3, s = (ph + ((i / 6) | 0) * 3) % 8, lit = s < 4 ? 0 : s < 7 ? 2 : 1; this.bulb.setColorAt(i, c.setRGB(...(lit === k ? on : off)[k])); } this.bulb.instanceColor.needsUpdate = true;
+    const ph = Math.floor(t / PHASE) % 8; if (ph === this.phase) return; this.phase = ph; const c = new THREE.Color(), on = [[7, 0.5, 0.3], [6, 3.6, 0.3], [0.4, 6, 1.8]], off = [[0.12, 0.02, 0.02], [0.12, 0.08, 0.02], [0.02, 0.12, 0.05]];
+    for (let i = 0; i < this.bulb.count; i++) { const k = i % 3, lit = signal((i / 6) | 0, false, t); this.bulb.setColorAt(i, c.setRGB(...(lit === k ? on : off)[k])); } this.bulb.instanceColor.needsUpdate = true;
   }
 }

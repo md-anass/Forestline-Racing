@@ -1,7 +1,7 @@
 // Drives every car on a flat, endless road and prints what it does. Run: npm run test:cars
 import { build } from 'esbuild';
-const out = await build({ stdin: { contents: "export * from './src/physics.js'; export * as contact from './src/contact.js'; export * as noise from './src/noise.js'; export { World } from './src/world.js'; export { SPECS } from './src/specs.js';", resolveDir: '.', loader: 'js' }, bundle: true, format: 'esm', write: false });
-const { Vehicle, derive, SPECS, contact, World } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+const out = await build({ stdin: { contents: "export * from './src/physics.js'; export * as contact from './src/contact.js'; export * as noise from './src/noise.js'; export { World } from './src/world.js'; export * as ai from './src/ai.js'; export { SPECS } from './src/specs.js';", resolveDir: '.', loader: 'js' }, bundle: true, format: 'esm', write: false });
+const { Vehicle, derive, SPECS, contact, World, ai } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
 import { readFileSync } from 'node:fs';
 const looks = [...readFileSync('src/cars.js', 'utf8').matchAll(/\{ id: '(\w+)'.*?name: '([^']+)'.*?L: ([\d.]+), W: ([\d.]+), H: ([\d.]+), wb: ([\d.]+), R: ([\d.]+), tw: ([\d.]+)/g)].map((m) => ({ id: m[1], name: m[2], L: +m[3], W: +m[4], H: +m[5], wb: +m[6], R: +m[7], tw: +m[8], ...SPECS[m[1]] }));
 const DT = 1 / 120, flat = (surf) => ({ arena: true, ground: (x, z, o) => { o.h = 0; o.surf = surf; o.rd = 0; return o; }, hit() {} });
@@ -15,7 +15,7 @@ export function measure(s, surf = 0, opt = {}) {
   return r;
 }
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), f = (v, n = 1) => (v ? v.toFixed(n) : '-');
-export { looks, flat, ctl, Vehicle, derive, DT, contact, World };
+export { looks, flat, ctl, Vehicle, derive, DT, contact, World, ai };
 if (process.argv[1].endsWith('cars.mjs')) {
   console.log('car             drive  hp   kg    0-100 0-200 100-0  g     top  (calc) gear rpm   changes up at km/h'); let bad = 0;
   for (const s of looks) { const r = measure(s); console.log(s.name.padEnd(15), r.drive, String(Math.round(derive(s).hp)).padStart(5), String(s.mass).padStart(5), f(r.t100, 2).padStart(6), f(r.t200).padStart(5), f(r.brake).padStart(6), f(r.g, 2), f(r.top, 0).padStart(5), `(${f(r.calc, 0)})`, r.gear, Math.round(r.rpm), r.spun ? 'SPUN' : '', r.shifts.map((x) => x.split(' ')[1]).join(' ')); if (Math.abs(r.top - r.calc) > r.calc * 0.02) bad++; }

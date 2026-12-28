@@ -23,6 +23,7 @@ import { Vehicle } from './physics.js';
 import { bumpCars, crumple, poseV } from './drivers.js';
 import { Solids } from './solids.js';
 import { Debris } from './debris.js';
+import { env } from './ai.js';
 import { drawMap, flash, hud } from './hud.js';
 import { demoDone, ghostUpdate, modeUpdate } from './modes.js';
 import { Garage } from './garage.js';
@@ -94,7 +95,8 @@ export function frame(now, warm) {
   if (game.state === 'pause') dt = 0; game.clock += dt; U.uTime.value = game.clock;
   if (game.state === 'drive' || game.state === 'count') {
     input(dt); game.acc = Math.min(game.acc + dt, 0.12);
-    while (game.acc >= 1 / 120) { game.acc -= 1 / 120; if (game.state === 'count') { game.player.step(1 / 120, { throttle: 0, brake: 0, steer: ctl.steer, hand: true }); game.player.rpm = lerp(game.player.rpm, 0.2 + ctl.throttle * 0.6, 0.05); } else game.player.step(1 / 120, ctl); for (const r of game.rivals) r.step(1 / 120, game.state === 'drive', game.rivals); bumpCars(); }
+    env.world = game.openWorld; env.race = game.race; env.player = game.player; env.cars = game.rivals; env.cops = game.cops; env.eye = game.cam.position; env.t = game.clock;
+    while (game.acc >= 1 / 120) { game.acc -= 1 / 120; if (game.state === 'count') { game.player.step(1 / 120, { throttle: 0, brake: 0, steer: ctl.steer, hand: true }); game.player.rpm = lerp(game.player.rpm, 0.2 + ctl.throttle * 0.6, 0.05); } else game.player.step(1 / 120, ctl); for (const r of game.rivals) r.step(1 / 120, game.state === 'drive'); bumpCars(); }
     for (const r of game.rivals) r.draw(); if (game.race) { raceUpdate(dt); if (game.ghost && game.state === 'drive') ghostUpdate(); } if (game.mode && game.state === 'drive') modeUpdate(dt); effects(dt);
   }
   if (G.norender) return;

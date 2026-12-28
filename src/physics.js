@@ -6,6 +6,7 @@ import { MU, P, Q, boxBox, boxLine, boxRing, boxRound, carCar, shear, strike } f
 const G = 9.81, RHO = 0.6, GRIP = [1.08, 0.72, 0.36, 0.5], DRAG = [0, 0.35, 0.1, 0.9], RPM = 60 / (2 * Math.PI), IW = 1.5; // RHO: half the air density; IW: one wheel's inertia
 const AP = [0.222, 0.17], KP = 0.115; // slip angle (rad; front, rear) and slip ratio at which a tyre grips best. Wider rear tyres are stiffer: that is what keeps a car straight at speed
 const tyre = (s) => Math.sin(1.45 * Math.atan(1.886 * s)); // grip against combined slip: 1 at the peak, then fading
+export const slipFor = (u) => (AP[0] * Math.tan(Math.asin(clamp(u, -0.97, 0.97)) / 1.45)) / 1.886; // the same curve backwards: front slip angle that gives the share u of the grip
 const o = { h: 0, surf: 0, rd: 0 };
 const FLAT = { arena: true, ground: (x, z, q) => { q.h = q.surf = q.rd = 0; return q; }, hit() {} }; // endless level asphalt
 export const torqueAt = (c, rpm) => { if (rpm <= c[0][0]) return c[0][1]; for (let i = 1; i < c.length; i++) if (rpm <= c[i][0]) { const a = c[i - 1], b = c[i]; return a[1] + ((b[1] - a[1]) * (rpm - a[0])) / (b[0] - a[0]); } return 0; };
@@ -120,7 +121,7 @@ export class Vehicle {
     if (up < 5 && this.y - (W[0].h + W[1].h + W[2].h + W[3].h) / 4 < 0.4) this.vy -= 9 * dt; // springs pull the wheels down over small crests
     this.vy += (up - G) * dt; this.y += this.vy * dt; if (!this.air) { this.vp += (tp / d.kp) * dt; this.vr += (tl / d.kr) * dt; }
     this.vp = clamp(this.vp, -4, 4); this.vr = clamp(this.vr, -5, 5); this.pitch = clamp(this.pitch + this.vp * dt, -0.7, 0.7); this.roll = clamp(this.roll + this.vr * dt, -0.7, 0.7);
-    const base = (W[0].h + W[1].h + W[2].h + W[3].h) / 4 + ((this.b - this.a) / 2) * -Math.sin(this.pitch); if (this.y < base - 0.16) { this.y = base - 0.16; if (this.vy < 0) this.vy = 0; } // bump stops
+    const base = (W[0].h + W[1].h + W[2].h + W[3].h) / 4 + ((this.b - this.a) / 2) * Math.sin(this.pitch); if (this.y < base - 0.16) { this.y = base - 0.16; this.vy = Math.max(this.vy, (vF * (W[0].h + W[1].h - W[2].h - W[3].h)) / 2 / s.wb + (vS * (W[0].h + W[2].h - W[1].h - W[3].h)) / 4 / tr); } // bump stops: the car can sink no further, but still follows the slope of the road
     this.vF = vF; this.vS = vS; this.speed = sp; this.yaw += this.r * dt; this.x += this.vx * dt; this.z += this.vz * dt; for (const w of W) w.rot = (w.rot + w.om * dt) % 6.283185; this.wheelRot = W[2].rot;
     this.collide(dt);
     const e = this.w.arena ? 0 : Math.hypot(this.x, this.z); if (e > 1960) { this.vx -= (this.x / e) * (e - 1960) * 0.5 * dt; this.vz -= (this.z / e) * (e - 1960) * 0.5 * dt; }
