@@ -7,12 +7,8 @@ import { grain } from './terrain.js';
 import { rng } from './noise.js';
 const tint = (g, c) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 
-export class City {
-  constructor(scene, world, T, photo) {
-    this.night = { value: 0 }; this.tick = 0; this.lit = []; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3();
-    // ---- buildings: every one is an instance of the same box; windows are computed in the shader
-    const B = world.boxes, geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), size = new Float32Array(B.length * 3), seed = new Float32Array(B.length);
-    const night = this.night, mat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff }), (s) => {
+// The house fronts. `dry`: a place without snow
+export const facade = (night, dry) => patch(new THREE.MeshStandardMaterial({ color: 0xffffff }), (s) => {
       s.uniforms.uNight = night;
       s.vertexShader = 'attribute vec3 iS; attribute float iK; varying vec3 vL, vNl, vWp; flat varying float vK; flat varying vec3 vSz;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vL = position * iS; vNl = normal; vK = iK; vSz = iS; vWp = ( modelMatrix * instanceMatrix * vec4( position, 1. ) ).xyz;');
       s.fragmentShader = `uniform float uNight; varying vec3 vL, vNl, vWp; flat varying float vK; flat varying vec3 vSz; float gR, gM; vec3 gE, gN;
@@ -44,7 +40,7 @@ export class City {
             bool door = false; if( shop ){ cell = vec2( 6., 4.2 ); c = vec2( u / 6., y / 4.2 ); lo = vec2( .4, .55 ); hi = vec2( 5.6, 3.05 ); dep = .3; rz = 5.5; float dx = fract( c.x ) * 6.; door = abs( dx - 3. ) < .92; if( door ){ lo = vec2( 2.08, .06 ); hi.x = 3.92; dep = .42; } else if( dx < 3. ) hi.x = 2.02; else lo.x = 3.98; }
             else { cell = vec2( cw, 3.3 ); c = vec2( ( u + W * .5 ) / cw, ( y - 4.2 ) / 3.3 ); float gl = ( tower ? .035 : k2 > .7 ? .1 : .2 ) * cw; lo = vec2( gl, tower ? .5 : .75 ); hi = vec2( cw - gl, tower ? 3.12 : 2.8 ); dep = tower ? .08 : .24; rz = 4.6; }
             id = floor( c ) + vec2( fid, shop ? 77. : 0. ); p = fract( c ) * cell; vec2 aa = vec2( max( px, .004 ) ); vec2 in2 = smoothstep( lo - aa, lo + aa, p ) * smoothstep( hi + aa, hi - aa, p ); float win = in2.x * in2.y; if( !shop && ( y > vSz.y - 1.3 || y < 4.2 ) ) win = 0.;
-            float rn = hh( id + vK * 91. ), on = shop ? step( .12, rn ) : step( rn, mix( .1, .46, uNight ) ); warm = shop ? vec3( 1., .82, .6 ) : mix( vec3( 1., .64, .32 ), vec3( .78, .88, 1. ), step( .74, hh( id + 4.7 ) ) );
+            float rn = hh( id + vK * 91. ), on = shop ? step( .12, rn ) : step( rn, mix( .1, .34, uNight ) ); warm = shop ? vec3( 1., .82, .6 ) : mix( vec3( 1., .64, .32 ), vec3( .78, .88, 1. ), step( .74, hh( id + 4.7 ) ) );
             float far = smoothstep( .25, .8, px ); vec3 col = wc;
             // ---- trim round the openings: lintel, sill with snow, a string course on every floor
             if( !shop && !tower && y > 4.2 && y < vSz.y - 1.3 ){ float ix = step( lo.x - .1, p.x ) * step( p.x, hi.x + .1 ); float lin = ix * smoothstep( .012, 0., abs( p.y - hi.y - .11 ) - .1 ), sil = ix * smoothstep( .012, 0., abs( p.y - lo.y + .07 ) - .06 ); col = mix( col, brick ? vec3( .5, .47, .42 ) * ( .8 + .3 * grime ) : wall * 1.2, max( lin, sil ) * ( 1. - far ) ); col = mix( col, vec3( .86, .9, .95 ), ix * smoothstep( .012, 0., abs( p.y - lo.y - .012 ) - .028 ) * ( 1. - far ) ); col *= 1. - .35 * fine * ix * smoothstep( .75, 0., lo.y - p.y ) * step( p.y, lo.y - .13 ) * vn( vec2( u * 9., 1. ) ); }
@@ -58,14 +54,21 @@ export class City {
               }
               float k = win * ( 1. - far ); col = mix( col, g, k ); gE = gem * k; gM = gm * k; gR = mix( gR, gr, k ); if( k > .5 ) gN = gn;
             }
-            if( far > 0. && ( shop || y < vSz.y - 1.3 ) ){ float o = tower ? .8 : .42; col = mix( col, mix( wc, vec3( .09, .11, .13 ), o ), far ); gM = mix( gM, o * .8, far ); gR = mix( gR, .35, far ); gE = mix( gE, on * warm * o * mix( .02, .3, uNight ), far ); }
+            if( far > 0. && ( shop || y < vSz.y - 1.3 ) ){ float fq = smoothstep( .7, 2.2, px ), o = mix( win * .92, tower ? .72 : .36, fq ); on = mix( on, mix( .1, .34, uNight ), shop ? 0. : fq * .85 ); col = mix( col, mix( wc, vec3( .09, .11, .13 ), o ), far ); gM = mix( gM, o * .8, far ); gR = mix( gR, .35, far ); gE = mix( gE, on * warm * o * mix( .02, .3, uNight ), far ); }
             // ---- shop signs: painted fascia with lettering
             if( shop && y > 3.2 && y < 4.0 ){ float sid = floor( u / 6. ) + vK * 50. + fid, h1 = hh( vec2( sid, 2. ) ), lx = mod( u, 6. ); if( vNl.x > .5 || vNl.z < -.5 ) lx = 6. - lx; vec3 bg = pal( h1 ), ink = h1 > .5 && h1 < .67 || h1 > .84 ? vec3( .05 ) : vec3( .85, .8, .68 ); float n = 5. + floor( hh( vec2( sid, 5. ) ) * 6. ), x0 = 3. - n * .19, gx = ( lx - x0 ) / .38, gy = ( y - 3.4 ) / .4; float ed1 = step( .12, lx ) * step( lx, 5.88 ), fy = abs( y - 3.6 ); bg *= .82 + .25 * vn( vec2( u * 1.3, y * 9. ) ); bg = mix( bg, bg * .45, smoothstep( .3, .325, fy ) * fine ); bg = mix( bg, ink * .5, smoothstep( .012, .004, abs( fy - .27 ) ) * fine ); col = mix( wc, bg, ed1 * step( fy, .37 ) ); gR = .55;
               if( gx > 0. && gx < n && gy > 0. && gy < 1. && fine > .01 ){ vec2 q = vec2( fract( gx ) * 4.2, gy * 5. ); vec2 qi = floor( q ); float L = floor( gx ) + sid * 13.; float bit = qi.x > 2. ? 0. : qi.x < 1. ? step( .12, hh( vec2( L, 1. ) ) ) : mod( qi.y, 2. ) < .5 ? step( hh( vec2( L, qi.y + 2. ) ), .72 ) : qi.x > 1. ? step( hh( vec2( L, qi.y + 7. ) ), .62 ) : 0.; col = mix( col, ink, bit * fine * ed1 ); gE += ink * bit * fine * ed1 * uNight * 1.3; } gE += bg * ed1 * uNight * .22; }
             diffuseColor.rgb = col;
           }`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gM;').replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( gN, 0. ) ).xyz );').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gE;');
-    }, 'facade');
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gM;').replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( gN, 0. ) ).xyz );').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += gE;'); if (dry) s.fragmentShader = s.fragmentShader.replace('vec3( .82, .86, .92 ) * ( .92 + .1 * vn( vWp.xz * .7 ) )', 'vec3( .1, .1, .105 ) * ( .7 + .5 * vn( vWp.xz * .7 ) )').replace('vec3( .86, .9, .95 ), ix', 'wall * 1.1, ix').replace('vec3( .8, .84, .9 ) : wall * .75', 'wall * .9 : wall * .75');
+    }, dry ? 'facadeDry' : 'facade');
+
+export class City {
+  constructor(scene, world, T, photo) {
+    this.night = { value: 0 }; this.tick = 0; this.lit = []; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3();
+    // ---- buildings: every one is an instance of the same box; windows are computed in the shader
+    const B = world.boxes, geo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), size = new Float32Array(B.length * 3), seed = new Float32Array(B.length);
+    const night = this.night, mat = facade(night);
     const im = (this.buildings = new THREE.InstancedMesh(geo, mat, B.length));
     B.forEach((b, i) => { S.set(b.x1 - b.x0, b.h, b.z1 - b.z0); P.set((b.x0 + b.x1) / 2, b.y, (b.z0 + b.z1) / 2); im.setMatrixAt(i, m4.compose(P, q, S)); S.toArray(size, i * 3); seed[i] = b.seed; });
     geo.setAttribute('iS', new THREE.InstancedBufferAttribute(size, 3)); geo.setAttribute('iK', new THREE.InstancedBufferAttribute(seed, 1)); im.castShadow = im.receiveShadow = true; im.renderOrder = 1; im.computeBoundingSphere(); scene.add(im);

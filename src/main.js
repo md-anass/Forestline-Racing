@@ -36,6 +36,7 @@ import { attachKit } from './kits.js';
 import { input } from './input.js';
 import { blobs, dynAt, effects, ripples } from './effects.js';
 import { camera } from './camera.js';
+import { pace, stunt } from './stunt.js';
 
 export async function init() {
   await step('Starting the renderer', 0.05);
@@ -89,10 +90,12 @@ export const colorOf = (i) => (game.colI < 0 ? CARS[i].color : COLORS[game.colI]
 export function setCar() { game.car && game.car.dispose(); const c = CARS[game.carI]; game.car = makeCar(c, colorOf(game.carI), { player: true, fancy: true, hi: true }); game.scene.add(game.car.root); if (game.event === 'demo') attachKit(game.car, game.kit); game.player.setSpec(c); store.car = game.carI; store.color = game.colI; save(); }
 // driver aids and gearbox, as saved in Settings
 export function aids() { game.player.abs = store.abs !== false; game.player.tc = store.tc !== false; game.player.manual = store.gearbox === 'manual'; }
-export function setTime(k) {
+// `lent`: a race location's own light, not the player's choice
+export function setTime(k, lent = false) {
+  G.lent = lent;
   game.time = k; const t = TIMES[k]; G.sunD = game.sky.set(t, G.hdr[k]).clone(); game.sun.color.setRGB(...t.sun); game.sun.intensity = t.sunI; game.scene.fog.color.setRGB(...t.fog); game.scene.fog.density = t.fogD; U.uFogS.value.set(G.sunD.x, G.sunD.y, G.sunD.z, t.mist); U.uFogSun.value.setRGB(...t.fogSun.map((v) => v * (G.hdr[k] ? 0.85 : 1))); U.uFogUp.value.setRGB(...t.fog.map((v, i) => lerp(v, t.zen[i] * 1.4, 0.45))); game.lakes.dirty = true;
   const a = 0.32 + 0.1 * t.sunI; U.uSnowLit.value.setRGB(lerp(t.zen[0] + t.hor[0], t.sun[0], 0.5) * a * (t.night > 0.5 ? 0.3 : 1.2), lerp(t.zen[1] + t.hor[1], t.sun[1], 0.5) * a * (t.night > 0.5 ? 0.35 : 1.2), lerp(t.zen[2] + t.hor[2], t.sun[2], 0.6) * a * (t.night > 0.5 ? 0.4 : 1.2));
-  G.lamp = t.night > 0.5 ? 1 : k === 'dusk' ? 0.45 : 0; G.city.setNight(t.night > 0.5 ? 1 : k === 'dusk' ? 0.55 : 0); G.window.color.setRGB(...(G.lamp ? [3.2, 1.5, 0.45] : [0.9, 0.5, 0.2])); if (game.world.arena) floodlit(); G.look = null; if (game.world.garage) { G.sunD = game.garage.light(game.scene, game.sun); G.look = game.garage.look; G.lamp = 0; } game.spot.visible = G.lamp > 0; store.time = k; save(); $$('[data-time]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.time === k));
+  G.lamp = t.night > 0.5 ? 1 : k === 'dusk' ? 0.45 : 0; G.city.setNight(t.night > 0.5 ? 1 : k === 'dusk' ? 0.55 : 0); G.window.color.setRGB(...(G.lamp ? [3.2, 1.5, 0.45] : [0.9, 0.5, 0.2])); if (game.world.arena) floodlit(); G.look = null; if (game.world.garage) { G.sunD = game.garage.light(game.scene, game.sun); G.look = game.garage.look; G.lamp = 0; } game.spot.visible = G.lamp > 0; if (game.world.track && G.track) G.track.light(G.lamp, game.scene.fog, U, k); if (!lent) { store.time = k; save(); } $$('[data-time]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.time === k));
 }
 // The arena brings its own light after dark
 export function floodlit() { if (TIMES[game.time].night > 0.5) game.scene.environmentIntensity *= 4.5; else if (game.time === 'dusk') game.scene.environmentIntensity *= 1.4; }
@@ -103,17 +106,17 @@ export function scaleTo(d) { game.dyn = d; const W = game.R.domElement.width, H 
 export function loop(t) { requestAnimationFrame(loop); frame(t); }
 export function frame(now, warm) {
   let dt = warm ? 0.016 : Math.min(0.1, Math.max(0.001, (now - game.last) / 1000)); const real = warm ? dt : Math.min(1, Math.max(0.001, (now - game.last) / 1000)); game.histT += real; game.last = now;
-  if (game.state === 'pause') dt = 0; game.clock += dt; U.uTime.value = game.clock;
+  if (game.state === 'pause') dt = 0; dt = pace(dt); game.clock += dt; U.uTime.value = game.clock;
   if (game.state === 'drive' || game.state === 'count') {
-    input(dt); game.acc = Math.min(game.acc + dt, 0.12);
+    input(dt); if (stunt.wreck) { ctl.throttle = 0; ctl.brake = 0.25; ctl.steer = 0; ctl.hand = false; } game.acc = Math.min(game.acc + dt, 0.12);
     env.world = game.openWorld; env.race = game.race; env.player = game.player; env.cars = game.rivals; env.cops = game.cops; env.eye = game.cam.position; env.t = game.clock;
-    while (game.acc >= 1 / 120) { game.acc -= 1 / 120; if (game.state === 'count') { game.player.step(1 / 120, { throttle: 0, brake: 0, steer: ctl.steer, hand: true }); game.player.rpm = lerp(game.player.rpm, 0.2 + ctl.throttle * 0.6, 0.05); } else game.player.step(1 / 120, ctl); for (const r of game.rivals) r.step(1 / 120, game.state === 'drive'); bumpCars(); }
+    while (game.acc >= 1 / 120) { game.acc -= 1 / 120; if (game.state === 'count') { game.player.step(1 / 120, { throttle: 0, brake: 0, steer: ctl.steer, hand: true }); game.player.rpm = lerp(game.player.rpm, 0.2 + ctl.throttle * 0.6, 0.05); } else game.player.step(1 / 120, ctl); for (const r of game.rivals) r.step(1 / 120, game.state === 'drive' && !r.wreck); bumpCars(); }
     for (const r of game.rivals) r.draw(); if (game.race) { raceUpdate(dt); if (game.ghost && game.state === 'drive') ghostUpdate(); } if (game.mode && game.state === 'drive') modeUpdate(dt); effects(dt);
   }
   if (G.norender) return;
   const p = game.player, menu = game.state === 'menu';
   poseV(game.car, p); if (menu) game.car.wheels[0].rotation.y = game.car.wheels[1].rotation.y = 0.35; const open = game.world === game.openWorld; if (open) G.city.update(game.clock);
-  if (dt && !game.world.garage) ripples(dt); if (game.world.garage) game.garage.fill(game.carI); else if (game.world.arena) { game.demo.draw(dt); game.demo.hud(dt, game.cam, $); } else { G.props.update(game.clock); G.brk.update(dt, p.x, p.z); G.solids.update(); G.floes.update(p, game.clock, dt, G.rip); }
+  if (dt && !game.world.garage && !game.world.track) ripples(dt); if (game.world.garage) game.garage.fill(game.carI); else if (game.world.track) { G.brk.update(dt, p.x, p.z); } else if (game.world.arena) { game.demo.draw(dt); game.demo.hud(dt, game.cam, $); } else { G.props.update(game.clock); G.brk.update(dt, p.x, p.z); G.solids.update(); G.floes.update(p, game.clock, dt, G.rip); }
   game.car.M.tail.emissiveIntensity = ctl.brake || ctl.hand ? 5 : 1.2; game.car.M.head.emissiveIntensity = G.lamp ? 9 : 2.2;
   G.debris.update(dt, game.world); G.chips.update(dt, game.world); camera(dt || 0.0001, menu); game.spray.update(dt);
   const fx2 = Math.sin(p.yaw), fz = Math.cos(p.yaw); /* the light sits higher than the lamps do: at bumper height the road would be lit so flat that it stays black */ game.spot.position.set(p.x + fx2 * 0.4, p.y + 3.4, p.z + fz * 0.4); game.spot.target.position.set(p.x + fx2 * 22, p.y - 0.4 + Math.sin(p.pitch) * 21, p.z + fz * 22); game.spot.intensity = G.lamp * 46;
@@ -123,14 +126,14 @@ export function frame(now, warm) {
   const ex = game.sun.userData.ext, tx = (2 * ex) / game.q.shadow; game.cam.getWorldDirection(tmp); tmp.y = 0; tmp.normalize().multiplyScalar(ex * 0.62).add(game.cam.position); tmp.y = p.y;
   tmp2.copy(G.sunD); const right = new V3(0, 1, 0).cross(tmp2).normalize(), up = tmp2.clone().cross(right), a = Math.round(tmp.dot(right) / tx) * tx, b = Math.round(tmp.dot(up) / tx) * tx, c = tmp.dot(tmp2);
   game.sun.target.position.set(0, 0, 0).addScaledVector(right, a).addScaledVector(up, b).addScaledVector(tmp2, c); game.sun.position.copy(game.sun.target.position).addScaledVector(tmp2, 220); game.R.shadowMap.needsUpdate = !!fx.shadows;
-  game.sky.dome.material.uniforms.time.value = game.clock; game.snow.m.uniforms.c.value.copy(game.cam.position); game.snow.o.visible = game.spray.o.visible = !!fx.particles && !game.world.garage;
+  game.sky.dome.material.uniforms.time.value = game.clock; game.snow.m.uniforms.c.value.copy(game.cam.position); game.spray.o.visible = !!fx.particles && !game.world.garage; game.snow.o.visible = game.spray.o.visible && !game.world.track;
   game.R.info.reset(); game.scene.updateMatrixWorld(); game.cam.updateMatrixWorld(); game.cam.matrixWorldInverse.copy(game.cam.matrixWorld).invert();
-  if (open) G.cull.update(game.cam); G.glow.update(game.cam, G.lamp, dt, game.world.garage); game.lakes.render(game.cam, [G.glow.o, G.glow.w, game.snow.o, game.spray.o, game.tracks.o, G.blob]); game.R.setRenderTarget(game.post.main); game.R.clear(); game.lakes.watch = open; game.R.render(game.scene, game.cam); game.lakes.watch = false;
+  if (open) G.cull.update(game.cam); if (game.world.track) G.track.update(game.cam, game.clock, game.post.h || 500); G.glow.update(game.cam, G.lamp, dt, game.world.garage); if (!game.world.track) game.lakes.render(game.cam, [G.glow.o, G.glow.w, game.snow.o, game.spray.o, game.tracks.o, G.blob]); game.R.setRenderTarget(game.post.main); game.R.clear(); game.lakes.watch = open; game.R.render(game.scene, game.cam); game.lakes.watch = false;
   if (game.camMode !== 2 || menu) { if (dynAt.distanceToSquared(game.car.root.position) > 900) G.dyn.full = true; dynAt.copy(game.car.root.position); G.dyn.update(p.x, p.y + 0.8, p.z, [game.car.root, G.glow.o, G.glow.w, game.snow.o, game.spray.o, game.tracks.o, G.blob], [...game.forest.meshes.flat()]); }
   const lp = tmp2.set(p.x + fx2 * 1.9, p.y + 0.7, p.z + fz * 1.9), ld = tmp.set(p.x + fx2 * 30, p.y + 0.2 + Math.sin(p.pitch) * 28, p.z + fz * 30).sub(lp).normalize(); game.post.render(game.cam, game.sun, G.look || TIMES[game.time], { sunD: G.sunD, time: game.clock, dt: real, lp, ld, lampI: G.lamp * 0.5, speed: menu ? 0 : clamp(p.speed / 90) });
   sound.update(p, ctl.throttle, game.state === 'drive' || game.state === 'count'); if (!menu) hud(dt);
   if (!warm) { game.hist.push(real); if (game.hist.length > 40 || (game.histT > 3 && game.hist.length > 8)) { const m = game.hist.slice().sort((x, y) => x - y)[game.hist.length >> 1]; game.fps = 1 / m; game.hist = []; game.histT = 0; if (document.visibilityState === 'visible' && !G.lock && game.qk !== 'low' && !G.told && (game.slow = m > 1 / 15 ? game.slow + 1 : 0) >= 3) { G.told = true; $('#slow').hidden = false; } $('#fps').textContent = `${Math.round(game.fps)} fps`; if (document.visibilityState === 'visible' && !G.lock) { game.adapt = m > 1 / 28 ? game.adapt - 1 : m < 1 / 50 ? game.adapt + 1 : 0; if (game.adapt <= -2 && game.dyn > 0.76) { scaleTo(Math.max(0.76, game.dyn - 0.12)); game.adapt = 0; } else if (game.adapt >= 5 && game.dyn < 1) { scaleTo(Math.min(1, game.dyn + 0.08)); game.adapt = 0; } } } }
 }
 window.modeState = () => ({ mode: game.mode, cops: game.cops.map((c) => [c.v.x | 0, c.v.z | 0, +c.v.speed.toFixed(1)]), ghost: game.ghost && { n: game.ghost.n, play: !!game.ghost.play } });
-window.game = { G, startEvent, setTime, toMenu, setFx, frame, scaleTo, get s() { return { modeK: game.modeK, mapK: game.mapK, viewK: game.viewK, garage: game.garage, player: game.player, car: game.car, race: game.race, rivals: game.rivals, fps: game.fps, dyn: game.dyn, qk: game.qk, info: game.R.info, cam: game.cam, world: game.world, terrain: game.terrain, lakes: game.lakes, forest: game.forest, state: game.state, demo: game.demo, ctl, post: game.post, R: game.R }; }, view, setCar: (i) => { game.carI = i; game.colI = -1; setCar(); if (game.world.garage) parkInside(); showCar(); }, orbit: (o) => { game.orbit = o; }, camMode: (m) => { game.camMode = m; } };
+window.game = { G, startEvent, setTime, toMenu, setFx, frame, scaleTo, stunt, get s() { return { modeK: game.modeK, mapK: game.mapK, viewK: game.viewK, garage: game.garage, player: game.player, car: game.car, race: game.race, rivals: game.rivals, fps: game.fps, dyn: game.dyn, qk: game.qk, info: game.R.info, cam: game.cam, world: game.world, terrain: game.terrain, lakes: game.lakes, forest: game.forest, state: game.state, demo: game.demo, ctl, post: game.post, R: game.R }; }, view, setCar: (i) => { game.carI = i; game.colI = -1; setCar(); if (game.world.garage) parkInside(); showCar(); }, orbit: (o) => { game.orbit = o; }, camMode: (m) => { game.camMode = m; } };
 init().catch((e) => { console.error(e); $('#loadtext').textContent = `Could not start: ${e.message}. The game needs a browser with WebGL 2.`; });

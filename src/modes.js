@@ -10,6 +10,8 @@ import { flash } from './hud.js';
 import { firing } from './input.js';
 import { EVENTS } from './config.js';
 import { Vehicle, derive } from './physics.js';
+import { TrackWorld } from './tracks.js';
+import { TrackView } from './trackview.js';
 
 export function endMode() { game.mode = null; if (game.world.arena) leaveArena(); for (const c of game.cops) c.car.dispose(); game.cops = []; if (game.ghost && game.ghost.car) game.ghost.car.dispose(); game.ghost = null; sound.siren(0); $('#pos').style.fontSize = ''; }
 export function startGhost() { game.ghost = { rec: [], play: store[ghostKey()] && store[ghostKey()].d, t: 0, n: 0 }; if (game.ghost.play) { game.ghost.car = makeCar(CARS[store[ghostKey()].c] || CARS[0], 0x9fdcff); for (const m of Object.values(game.ghost.car.M)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; } game.ghost.car.root.traverse((o) => { o.castShadow = false; }); game.scene.add(game.ghost.car.root); } }
@@ -18,10 +20,12 @@ export function ghostUpdate() {
   const d = game.ghost.play; if (!d) return; const f = game.race.t / 0.2, i = Math.min(d.length / 4 - 2, Math.floor(f)), t = clamp(f - i), a = i * 4, b = a + 4; pose(game.ghost.car, lerp(d[a], d[b], t), lerp(d[a + 1], d[b + 1], t), lerp(d[a + 2], d[b + 2], t), d[a + 3] + Math.atan2(Math.sin(d[b + 3] - d[a + 3]), Math.cos(d[b + 3] - d[a + 3])) * t, 0, 0, 0, f * 9, 0);
 }
 export function swapWorld(w, floor) { // the open world is hidden, not unloaded
-  if (game.world === w) return; if (game.world === game.openWorld) for (const o of G.open) { o.userData.show = o.visible; o.visible = false; } if (game.world.garage) game.garage.show(false);
+  if (game.world === w) return; if (game.world === game.openWorld) for (const o of G.open) { o.userData.show = o.visible; o.visible = false; } if (game.world.garage) game.garage.show(false); if (G.track) G.track.show(!!w.track);
   game.world = game.player.w = w; if (w === game.openWorld) { for (const o of G.open) o.visible = o.userData.show; game.forest.last.set(1e9, 0); } if (w.garage) game.garage.show(true);
-  game.lakes.arena = floor || null; setTime(game.time); G.dyn.full = true; game.tracks.clear();
+  game.lakes.arena = floor || null; setTime(game.time, !!G.lent); G.dyn.full = true; game.tracks.clear();
 }
+// Race locations are built when first needed and only the last one is kept
+export function trackWorld(k) { if (!G.track || G.track.w.track !== k) { if (G.track) G.track.dispose(); G.track = new TrackView(game.scene, new TrackWorld(k), game.T, game.q); G.track.show(false); } const v = G.track.w.view(G.track.w.h[0]); v.ref = () => (game.race && game.race.dist !== undefined ? v.height(game.race.dist) : v.y0); return v; }
 export function enterArena() {
   swapWorld(game.demo.w, game.demo.view.floor); game.demo.start(game.player, game.car, game.kit); $('#demo').hidden = false; $('#racebox').hidden = false; G.dyn.full = true; G.snapCam = true; game.camYaw = game.player.yaw;
 }

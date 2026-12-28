@@ -4,6 +4,7 @@ import { makeCar } from './cars.js';
 import { G, game, store } from './state.js';
 import { LEVELS, Pilot } from './ai.js';
 import { carCar } from './contact.js';
+import { HARD, smash } from './stunt.js';
 
 // An opponent or a traffic car you can see: the driving is in ai.js, this adds the model
 export { FAR, rival } from './ai.js';
@@ -11,15 +12,15 @@ export class Driver extends Pilot {
   constructor(spec, color, path, s, lat, skill, alat, opt = {}) { const l = LEVELS[store.level] || LEVELS.normal, r = !!opt.race; super(spec, path, s, lat, (alat * skill * (r ? l.skill : 1)) / 9.81, { world: game.openWorld, power: r ? l.power : 1, band: l.band, ...opt }); this.skill = skill; this.car = makeCar(spec, color, { fancy: game.q.fancy }); game.scene.add(this.car.root); }
   // once per frame: dents, lamps and the visible model
   draw() {
-    const h = this.ph, c = this.car; for (const k of h.hits) crumple(c, h.yaw, ...k); h.hits.length = 0; h.bump = h.landed = 0; const d = Math.hypot(this.x - game.cam.position.x, this.z - game.cam.position.z); c.root.visible = d < 900; if (!c.root.visible) return; if (d > 62) c.far(true); else if (d < 52) c.far(false);
-    if (this.far) { const g = game.openWorld.ground(h.x, h.z, this.q).h, g2 = game.openWorld.ground(h.x + Math.sin(h.yaw) * 2, h.z + Math.cos(h.yaw) * 2, this.q).h; pose(c, h.x, g, h.z, h.yaw, Math.atan((g2 - g) / 2), 0, 0, 0, 0); } else poseV(c, h);
+    const h = this.ph, c = this.car; for (const k of h.hits) { crumple(c, h.yaw, ...k); if (this.world.track && k[4] > HARD * 1.1 && !this.wreck) { smash(c, h, k); this.wreck = 2.6; } } h.hits.length = 0; h.bump = h.landed = 0; const d = Math.hypot(this.x - game.cam.position.x, this.z - game.cam.position.z); c.root.visible = d < 900; if (!c.root.visible) return; if (d > 62) c.far(true); else if (d < 52) c.far(false);
+    if (this.far) { const g = this.world.ground(h.x, h.z, this.q).h, g2 = this.world.ground(h.x + Math.sin(h.yaw) * 2, h.z + Math.cos(h.yaw) * 2, this.q).h; pose(c, h.x, g, h.z, h.yaw, Math.atan((g2 - g) / 2), 0, 0, 0, 0); } else poseV(c, h);
     c.M.tail.emissiveIntensity = this.brk ? 5 : 0.8; c.M.head.emissiveIntensity = G.lamp ? 9 : 3;
   }
   dispose() { this.car.dispose(); }
 }
-export const qa = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');
+export const qa = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), up = new THREE.Vector3(), ZZ = new THREE.Vector3(0, 0, 1);
 export function pose(c, x, y, z, yaw, pitch, lean, dive, rot, steer, roll = 0) {
-  c.root.position.set(x, y, z); c.root.quaternion.setFromEuler(eu.set(-pitch, yaw, roll)); c.body.rotation.set(dive, 0, lean);
+  c.root.position.set(x, y, z); c.root.quaternion.setFromEuler(eu.set(-pitch, yaw, roll)); const S = c.sag; c.body.rotation.set(dive + (S ? S.x : 0), 0, lean + (S ? S.z : 0)); if (S) c.body.position.y = -S.y; if (c.flip) { up.set(0, 0.6, 0).applyQuaternion(c.root.quaternion); c.root.position.add(up); c.root.quaternion.multiply(qa.setFromAxisAngle(ZZ, c.flip)); up.set(0, 0.6, 0).applyQuaternion(c.root.quaternion); c.root.position.sub(up); }
   for (const w of c.wheels) { const u = w.userData; w.rotation.y = u.front ? steer : 0; u.spin.rotation.x = rot; }
 }
 export function clearRivals() { game.rivals.forEach((r) => r.dispose()); game.rivals = []; }

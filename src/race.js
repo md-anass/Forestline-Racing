@@ -1,7 +1,10 @@
 // Game flow: menu, starting an event, race rules and results.
 import * as THREE from 'three';
 import { $, G, ORDER, fmt, game, save, sound, store } from './state.js';
-import { endMode, startGhost, startMode, swapWorld } from './modes.js';
+import { endMode, startGhost, startMode, swapWorld, trackWorld } from './modes.js';
+import { setTime } from './main.js';
+import { TIMES } from './sky.js';
+import { calm } from './stunt.js';
 import { GZ } from './garage.js';
 import { Driver, clearRivals } from './drivers.js';
 import { choose, view } from './menu.js';
@@ -17,13 +20,16 @@ export function parkOutside() {
 }
 export function parkInside() { const was = game.world.garage; swapWorld(game.garage.w, game.garage.floor); game.player.reset(game.garage.bayX(ORDER.indexOf(game.carI)), GZ, 0.5); if (!was) { G.snapCam = true; game.drag = 0; } G.dyn.full = true; }
 export function toMenu() {
-  endMode(); game.car.repair(); game.player.hits.length = 0; $('[data-panel=settings]').prepend($('#settings'));
+  calm(); endMode(); if (G.lent) setTime(TIMES[store.time] ? store.time : 'dawn'); game.car.repair(); game.player.hits.length = 0; $('[data-panel=settings]').prepend($('#settings'));
   game.state = 'menu'; game.race = null; clearRivals(); G.brk.reset(); game.openWorld.extra = []; G.gates.count = 0; G.arch.visible = false; game.tracks.clear(); game.flow = false;
   $('#menu').hidden = false; $('#hud').hidden = true; $('#pause').hidden = true; $('#result').hidden = true; view('home');
 }
+// the first start of a race location builds it, which takes a moment: say so instead of freezing
+function building(k) { const t = (k === 'trial' ? EVENTS[game.mapK] : EVENTS[k]).track; if (!t || (G.track && G.track.w.track === t)) return false; $('#loadtext').textContent = `Building ${EVENTS[t].name}`; $('#loadbar').style.transform = 'scaleX(.5)'; $('#load').classList.remove('gone'); setTimeout(() => { try { trackWorld(t); startEvent(k); } finally { requestAnimationFrame(() => requestAnimationFrame(() => $('#load').classList.add('gone'))); } }, 60); return true; }
 export function startEvent(k) {
+  if (building(k)) return; calm();
   endMode(); G.brk.reset(); game.openWorld.extra = []; game.car.repair(); game.player.hits.length = 0; if (MAPS[k]) choose('race', k); else choose(k, game.mapK);
-  game.event = k; const e = k === 'trial' ? { ...EVENTS[game.mapK], solo: true, laps: 1 } : EVENTS[k]; swapWorld(game.openWorld); attachKit(game.car, k === 'demo' ? game.kit : null); clearRivals(); game.race = null; sound.start(); $('#menu').hidden = $('#pause').hidden = $('#result').hidden = true; $('#hud').hidden = false; $('#msg').textContent = ''; game.tracks.clear(); G.snapCam = true; document.activeElement && document.activeElement.blur();
+  game.event = k; const e = k === 'trial' ? { ...EVENTS[game.mapK], solo: true, laps: 1 } : EVENTS[k]; swapWorld(e.track ? trackWorld(e.track) : game.openWorld); if (e.track) { if (game.time !== game.world.T.time) setTime(game.world.T.time, true); } else if (G.lent) setTime(TIMES[store.time] ? store.time : 'dawn'); attachKit(game.car, k === 'demo' ? game.kit : null); clearRivals(); game.race = null; sound.start(); $('#menu').hidden = $('#pause').hidden = $('#result').hidden = true; $('#hud').hidden = false; $('#msg').textContent = ''; game.tracks.clear(); G.snapCam = true; document.activeElement && document.activeElement.blur();
   G.gates.count = 0; G.arch.visible = false; const o = {};
   if (k === 'free') {
     const p = game.world.paths.loop, cp = game.world.paths.city; const fp = game.world.paths[game.mapK]; fp.at(game.mapK === 'forest' ? 60 : 30, o); game.player.reset(o.x - Math.cos(o.yaw) * 3, o.z + Math.sin(o.yaw) * 3, o.yaw);
@@ -33,11 +39,12 @@ export function startEvent(k) {
   } else if (e.mode) startMode(k, e); else {
     const p = game.world.paths[e.path], s0 = p.closed ? 70 : 30; p.at(s0 - 6, o); game.player.reset(o.x + Math.cos(o.yaw) * -2.4, o.z + Math.sin(o.yaw) * 2.4, o.yaw);
     game.race = { e, p, laps: e.laps, idx: o.i, dist: s0 - 6, t: 0, start: s0 + 34, count: 3.99, finish: 0, off: 0, lap: 1 }; game.race.end = p.closed ? game.race.start + p.len * e.laps : p.len - 30;
-    if (e.solo) startGhost(); const mine = CARS[game.carI], pool = CARS.filter((c) => c !== mine).sort((a, b) => Math.abs(a.top - mine.top) - Math.abs(b.top - mine.top)); for (let i = 0; i < (e.solo ? 0 : 5); i++) game.rivals.push(new Driver(pool[i % pool.length], COLORS[(i * 3 + 1) % 8], p, s0 + 0.5 + i * 6.5, i % 2 ? -2.4 : 2.4, 0.9 + 0.035 * ((i * 2) % 5), e.alat, { race: true, wide: e.path === 'ice' ? 4.5 : 3.2, limit: e.path === 'ice' ? 6 : 4.4 }));
-    const m = new THREE.Matrix4(), g = {}, half = e.path === 'ice' ? 8.5 : 7.6; let n = 0; const gap = e.path === 'ice' ? 26 : p.len / 55; for (let s = game.race.start; s < Math.min(p.len, game.race.end + 1) && n < 118; s += gap) { p.at(s, o); for (const k2 of [-1, 1]) { const x = o.x + Math.cos(o.yaw) * half * k2, z = o.z - Math.sin(o.yaw) * half * k2; G.gates.setMatrixAt(n++, m.makeScale(1, e.path === 'ice' ? 0.35 : 0.5, 1).setPosition(x, game.world.ground(x, z, g).h - 0.1, z)); } }
+    if (e.solo) startGhost(); const mine = CARS[game.carI], pool = CARS.filter((c) => c !== mine).sort((a, b) => Math.abs(a.top - mine.top) - Math.abs(b.top - mine.top)); for (let i = 0; i < (e.solo ? 0 : 5); i++) game.rivals.push(new Driver(pool[i % pool.length], COLORS[(i * 3 + 1) % 8], p, s0 + 0.5 + i * 6.5, i % 2 ? -2.4 : 2.4, 0.9 + 0.035 * ((i * 2) % 5), e.alat, { race: true, wide: e.path === 'ice' ? 4.5 : 3.2, limit: e.path === 'ice' ? 6 : 4.4, ...(e.track ? { world: levelOf(s0 + 0.5 + i * 6.5) } : {}) })); if (e.track) for (const r of game.rivals) r.world.ref = () => r.world.height(r.s);
+    const m = new THREE.Matrix4(), g = {}, half = e.path === 'ice' ? 8.5 : 7.6; let n = 0; const gap = e.path === 'ice' ? 26 : p.len / 55; if (!e.track) for (let s = game.race.start; s < Math.min(p.len, game.race.end + 1) && n < 118; s += gap) { p.at(s, o); for (const k2 of [-1, 1]) { const x = o.x + Math.cos(o.yaw) * half * k2, z = o.z - Math.sin(o.yaw) * half * k2; G.gates.setMatrixAt(n++, m.makeScale(1, e.path === 'ice' ? 0.35 : 0.5, 1).setPosition(x, game.world.ground(x, z, g).h - 0.1, z)); } }
     G.gates.count = n; G.gates.instanceMatrix.needsUpdate = true; G.brk.setGates(n); p.at(game.race.start, o); placeArch(o); game.state = 'count'; $('#racebox').hidden = false;
   }
 }
+const levelOf = (s) => { const v = G.track.w.view(0); v.y0 = v.height(s); return v; };
 export function placeArch(o) { G.arch.visible = true; G.arch.position.set(o.x, game.world.ground(o.x, o.z, {}).h - 0.3, o.z); G.arch.rotation.y = o.yaw; }
 export function respawn() {
   const o = {}; if (game.world.arena) { if (!game.demo.me.dead && game.player.speed < 6) { const a = Math.atan2(3000 - game.player.x, 3000 - game.player.z); game.player.reset(game.player.x + Math.sin(a) * 2, game.player.z + Math.cos(a) * 2, a); G.snapCam = true; } return; } if (game.race) { game.race.p.at(game.race.dist, o); game.player.reset(o.x, o.z, o.yaw); }

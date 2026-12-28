@@ -5,6 +5,7 @@ import { clamp } from './noise.js';
 import { crumple, qa } from './drivers.js';
 import { poolD } from './water.js';
 import { landing } from './camera.js';
+import { HARD, wreck } from './stunt.js';
 
 export const bm = new THREE.Matrix4(), one = new V3();
 export function blobs() { let n = 0; const put = (c, x, z, yaw, y) => { const g = game.world.ground(x, z, {}), k = 1 - clamp((y - g.h) / 1.5); bm.compose(tmp.set(x, Math.max(g.h, y) * 1 + 0.03, z), qa.copy(c.root.quaternion), one.set(c.spec.W * 1.25 * k + 0.01, 1, c.spec.L * 1.12 * k + 0.01)); G.blob.setMatrixAt(n++, bm); }; put(game.car, game.player.x, game.player.z, game.player.yaw, game.player.y); if (game.world.arena) for (const f of game.demo.f) if (f.ai) put(f.car, f.v.x, f.v.z, f.v.yaw, f.v.y); for (const c of game.cops) put(c.car, c.v.x, c.v.z, c.v.yaw, c.v.y); for (const r of game.rivals) if (n < 12) put(r.car, r.x, r.z, r.yaw, r.y); G.blob.count = n; G.blob.instanceMatrix.needsUpdate = true; }
@@ -12,7 +13,7 @@ export function effects(dt) {
   for (const h of game.player.hits) if (crumple(game.car, game.player.yaw, ...h)) { const P = game.player, v = Math.min(30, Math.abs(h[4]) || 0), n = Math.round(4 + v * 1.3); /* bent metal: sparks, chips of paint and glass */
     G.brk.spark(P.x + h[0], P.y + 0.5, P.z + h[1], P.vx * 0.6 + h[2] * 3, P.vz * 0.6 + h[3] * 3, n); if (v > 3) G.chips.burst(P.x + h[0], P.y + 0.4, P.z + h[1], P.vx * 0.5 + h[2] * 2, P.vz * 0.5 + h[3] * 2, Math.min(18, Math.round(v)), game.car.M.paint.color);
     for (let i = 0; i < 6; i++) game.spray.emit(game.player.x + h[0], game.player.y + 0.6, game.player.z + h[1], h[2] * 3 + (Math.random() - 0.5) * 6, 1.5 + Math.random() * 3, h[3] * 3 + (Math.random() - 0.5) * 6, 0.3, 0.4, 0.8, 1); }
-  game.player.hits.length = 0;
+  { const h = game.player.hits.reduce((a, b) => (!a || b[4] > a[4] ? b : a), null); if (h && h[4] > HARD) wreck(h); } game.player.hits.length = 0;
   const p = game.player, sy = Math.sin(p.yaw), cy = Math.cos(p.yaw), rnd = () => Math.random() - 0.5;
   if (p.bump > 0.05) { game.shake = Math.max(game.shake, p.bump); sound.thump(p.bump); for (let i = 0; i < 14 * p.bump; i++) game.spray.emit(p.x + rnd() * 2, p.y + 0.8, p.z + rnd() * 2, rnd() * 7, 2 + Math.random() * 3, rnd() * 7, 0.5, 0.7, 0.8); p.bump = 0; }
   if (p.landed) { landing(p.landed); game.shake = Math.max(game.shake, p.landed * 0.25); for (let i = 0; i < 18; i++) game.spray.emit(p.x + rnd() * 2, p.y + 0.2, p.z + rnd() * 3.5, p.vx * 0.5 + rnd() * 6, 1 + Math.random() * 2, p.vz * 0.5 + rnd() * 6, 0.7, 0.55, 0.9); p.landed = 0; }

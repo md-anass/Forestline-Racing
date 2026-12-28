@@ -4,6 +4,7 @@ import { $, G, ctl, fmt, game, store } from './state.js';
 import { clamp } from './noise.js';
 import { POOLS } from './water.js';
 import { bestKey } from './race.js';
+import { TH } from './tracks.js';
 
 export function drawMap() {
   const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), im = g.createImageData(n, n), k = SIZE / n;
@@ -16,10 +17,10 @@ let limit = 0;
 export function hud(dt) {
   if (game.flashT > 0 && (game.flashT -= dt) <= 0) $('#msg').classList.remove('on'); game.hudT += dt; if (game.hudT < 0.05) return; game.hudT = 0; const p = game.player;
   if (p.manual && p.erpm > p.d.red * 0.99 && p.g < p.d.ratio.length && game.state === 'drive' && ctl.throttle > 0.5) { if ((limit += 0.05) > 0.6) { flash('Shift up: X', 0.6); limit = 0; } } else limit = 0; // sitting on the rev limiter
-  $('#kmh').textContent = Math.round(p.speed * 3.6); $('#gear').textContent = p.gear || 'R'; $('#rev').style.transform = `scaleX(${p.rpm})`; $('#dmg').textContent = game.car.damage > 0.01 ? `Damage ${Math.round(game.car.damage * 100)}%` : ''; $('#rev').classList.toggle('hot', p.rpm > 0.88); $('#surf').textContent = p.air ? 'Airborne' : ['Asphalt', 'Snow', 'Ice', 'Water'][p.surf];
+  $('#kmh').textContent = Math.round(p.speed * 3.6); $('#gear').textContent = p.gear || 'R'; $('#rev').style.transform = `scaleX(${p.rpm})`; $('#dmg').textContent = game.car.damage > 0.01 ? `Damage ${Math.round(game.car.damage * 100)}%` : ''; $('#rev').classList.toggle('hot', p.rpm > 0.88); $('#surf').textContent = p.air ? 'Airborne' : ['Asphalt', game.world.T ? game.world.T.loose : 'Snow', 'Ice', 'Water'][p.surf];
   if (game.race) { $('#pos').textContent = game.race.pos || 6; $('#lap').textContent = game.race.laps > 1 ? `Lap ${game.race.lap} of ${game.race.laps}` : `${Math.round(clamp((game.race.dist - game.race.start) / (game.race.end - game.race.start)) * 100)}% complete`; $('#rt').textContent = fmt(game.race.t); } else $('#warn').hidden = true;
   if (game.world.arena) { const c = $('#map'), g = c.getContext('2d'); game.demo.map(g, c.width); arrow(g, c.width); return; }
-  const c = $('#map'), g = c.getContext('2d'), n = c.width, z = 0.62, k = 256 / SIZE; g.save(); g.clearRect(0, 0, n, n); g.beginPath(); g.arc(n / 2, n / 2, n / 2 - 1, 0, 7); g.clip(); g.translate(n / 2, n * 0.62); g.rotate(p.yaw + Math.PI); g.scale(z / k * 0.25, z / k * 0.25); g.translate(-(p.x + HALF) * k, -(p.z + HALF) * k); g.drawImage(G.map, 0, 0);
+  const c = $('#map'), g = c.getContext('2d'), n = c.width, tk = game.world.track, span = tk ? TH * 2 : SIZE, HALF = span / 2, z = 0.62, k = 256 / span; g.save(); g.clearRect(0, 0, n, n); g.beginPath(); g.arc(n / 2, n / 2, n / 2 - 1, 0, 7); g.clip(); g.translate(n / 2, n * 0.62); g.rotate(p.yaw + Math.PI); g.scale(z / k * 0.25, z / k * 0.25); g.translate(-(p.x + HALF) * k, -(p.z + HALF) * k); g.drawImage(tk ? game.world.map : G.map, 0, 0);
   if (game.race) { g.strokeStyle = '#ff5a1f'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < game.race.p.n; i += 3) g.lineTo((game.race.p.p[i * 2] + HALF) * k, (game.race.p.p[i * 2 + 1] + HALF) * k); if (game.race.p.closed) g.closePath(); g.stroke(); }
   for (const r of game.rivals) { g.fillStyle = '#fff'; g.strokeStyle = '#111'; g.lineWidth = 0.8; g.beginPath(); g.arc((r.x + HALF) * k, (r.z + HALF) * k, 2.3, 0, 7); g.fill(); g.stroke(); } g.restore();
   arrow(g, n);
