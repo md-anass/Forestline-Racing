@@ -152,3 +152,25 @@ Low quality, Intel HD 620, Chrome, sound off, versions measured in turn. Differe
 | All game logic for one frame (ms) | 0.2 | 0.2 |
 | Whole frame including the graphics card (ms), city / loop | 33.5 / 25.6 | 36.6 / 24.0 |
 | Frames per second, city / loop | 32.8 / 29.3 | 30.2 / 33.3 |
+
+## Phase 2.6: graphics
+Physics, AI and game rules are untouched: the same seeded drive gives the same position for every car, 15 s each in City, Lake Loop, Forest, Frozen Lake and Police chase. Demolition differs, because its opponents share random numbers with the smoke effects; none of its rule or physics files changed.
+
+### Speed
+Low quality, Intel HD 620, Chrome, 1536 x 682 window at 125 % scaling, sound off, nothing else running by us. `playtest.perf(['city', 'loop', 'forest'])`, both versions in turn in the same tab, two rounds each.
+
+| | Phase 2.5 | Now |
+| --- | --- | --- |
+| Frames per second, city | 33.7, 33.5 | 39.1, 38.8 |
+| Frames per second, loop | 34.4, 34.5 | 42.4, 42.2 |
+| Frames per second, forest | 35.8, 35.9 | 44.4, 43.6 |
+| Whole frame including the graphics card (ms), city | 35.0, 36.3 | 30.9, 30.6 |
+| Whole frame including the graphics card (ms), loop | 23.7, 22.3 | 20.0, 20.3 |
+| Whole frame including the graphics card (ms), forest | 22.5, 22.6 | 20.0, 18.9 |
+
+What paid for the new looks: scenery that is out of view or too small to see is no longer drawn (`cull.js`), cars throw their shadow from a light model, the player's car has fewer hidden triangles, Low uses nine even shadow samples, and the headlight is switched off by day.
+
+Other quality levels, whole frame at fixed viewpoints: Medium 38 (forest) and 39 (city) ms, Ultra about 180 ms in the city. Medium is playable on this computer, Ultra is not.
+
+### Pictures
+Same seeded moment in both versions, Low quality: [set 1](graphics-before-after-1.jpg), [set 2](graphics-before-after-2.jpg). `tests/views.js` takes them again.

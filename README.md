@@ -59,6 +59,7 @@ Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflectio
 | `ai.js`, `drivers.js` | How opponents and traffic drive (no drawing, so tests can run it); their car models |
 | `contact.js`, `solids.js`, `debris.js` | Crashes: momentum, energy and crushing; guardrails and parked cars; parts that come off |
 | `controls.js`, `input.js` | How keys, stick and triggers become steering and pedals; reading the devices |
+| `cull.js`, `glow.js` | Skips scenery that cannot be seen; lamp glows and the blur of spinning wheels |
 | `menu.js`, `hud.js`, `camera.js`, `effects.js` | Menus, on-screen display, cameras, smoke and skid marks |
 | `cars.js`, `kits.js`, `garage.js`, `arena.js` | Car models, arena kits, the garage room, the demolition arena |
 | `world.js`, `terrain.js`, `forest.js`, `city.js`, `props.js`, `water.js`, `breaks.js` | The open world and everything that stands in it |
@@ -70,6 +71,8 @@ Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflectio
 `npm run test:cars` measures all 12 cars, and `npm run test:driving` checks ABS, traction control, gears, driven wheels, stability and drifting. `npm run test:collisions` checks crashes and `npm run test:ai` drives opponents and traffic through the real world. `npm run test:handling` drives every car with keyboard keys: steering, grip, braking, drifting and recovery. They need no browser; run them one at a time, because the timing check fails on a busy computer.
 
 `node tests/handling.mjs` prints the handling tables, `--from <folder>` does the same for another copy of the game to compare with, and `--roads` drives the real roads with keys only.
+
+`tests/views.js` (load it after `tests/playtest.js`) takes pictures from fixed viewpoints and times them, to compare the look and cost of two versions.
 
 `npm run test:serve` serves the game at http://127.0.0.1:5180 with its own saved records, so yours are not touched. Load `tests/playtest.js` there and call:
 - `playtest.full('city', 260)`: plays an event to its end and reports the result
