@@ -34,8 +34,8 @@ export class Glow {
       if (this.on && !inside && far < 420) {
         let L = known.get(car); if (!L) known.set(car, (L = lamps(car))); const stop = car.M.tail.emissiveIntensity > 3;
         for (const l of L) { if (i >= MG || (car.dead && car.dead[l.p + l.side])) continue; const head = l.p === 'head'; v.set(l.x, l.y, l.z).applyMatrix4(car.body.matrixWorld); n.copy(eye).sub(v).normalize(); const face = ease(0.05, 0.8, (n.x * e[8] + n.y * e[9] + n.z * e[10]) * (head ? 1 : -1));
-          const f = face * (head ? 0.1 + 0.9 * night : stop ? 0.3 - 0.04 * night : 0.04 + 0.1 * night) * (1 - ease(250, 420, far)); if (f < 0.02) continue;
-          P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; const o = i * 4; if (head) { C[o] = 1.5 * f; C[o + 1] = 1.55 * f; C[o + 2] = 1.6 * f; } else { C[o] = 1.9 * f; C[o + 1] = 0.12 * f; C[o + 2] = 0.05 * f; } C[o + 3] = head ? 0.8 + 0.7 * night : stop ? 0.7 : 0.5; i++; } // last value: width in metres
+          const by = head ? 0.42 + 0.58 * ease(9, 45, far) : 1; /* standing beside the lamp, the glare must not hide the car */ const f = face * (head ? (0.1 + 0.9 * night) * by : stop ? 0.3 - 0.04 * night : 0.04 + 0.1 * night) * (1 - ease(250, 420, far)); if (f < 0.02) continue;
+          P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; const o = i * 4; if (head) { C[o] = 1.5 * f; C[o + 1] = 1.55 * f; C[o + 2] = 1.6 * f; } else { C[o] = 1.9 * f; C[o + 1] = 0.12 * f; C[o + 2] = 0.05 * f; } C[o + 3] = head ? (0.8 + 0.7 * night) * by : stop ? 0.7 : 0.5; i++; } // last value: width in metres
       }
       for (const w of car.wheels) { const u = w.userData, a = u.spin.rotation.x; if (dt > 0.001) { const q = Math.abs(a - (u.was ?? a)) / dt; if (q < 400) u.rate = q; u.was = a; } // turns too fast for the eye: spokes melt into a disc
         const k = ease(16, 46, u.rate || 0) * 0.9; if (k < 0.02 || far > 60 || j >= MW) continue; const c2 = car.spec, r = c2.R * 0.73 * 0.985; m.copy(w.matrixWorld).multiply(tr.makeTranslation(u.s * c2.tw * 0.5, 0, 0)).scale(s.set(u.s, r, r)); this.w.setMatrixAt(j, m); c.set(rimColour(c2)); this.rim.setXYZW(j++, c.r, c.g, c.b, k); }

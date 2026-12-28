@@ -174,3 +174,37 @@ Other quality levels, whole frame at fixed viewpoints: Medium 38 (forest) and 39
 
 ### Pictures
 Same seeded moment in both versions, Low quality: [set 1](graphics-before-after-1.jpg), [set 2](graphics-before-after-2.jpg). `tests/views.js` takes them again.
+
+## Phase 2.6.1: clearer graphics, five race locations
+Driving is untouched: `physics.js`, `ai.js`, `contact.js`, `specs.js`, `world.js` and `controls.js` have no changes, and the same seeded drive (15 s each in City, Lake Loop, Forest, Frozen Lake and Police chase, fresh page, same order) gives the same fingerprint as Phase 2.6. Physics stays at 120 Hz; slow motion only lets less game time pass per frame.
+
+### Why the picture was blurry
+- Low drew 921 x 442 dots and stretched them twice, first to the window and then by Windows scaling.
+- Motion blur smeared everything beside the road. It is a switch in Settings, off on Low, and only light on the other levels.
+- The road had 32 dots per metre and the city about 12.
+- Snow edges, rock and branches had soft textures, and brake lights had a halo as wide as the car.
+- All 12 cars shared one rounded body shape with black windows.
+
+### Speed
+Intel HD 620, Chrome, 1536 x 682 window at 125 % scaling. Measured on **battery**, with the virus scanner busy, so every number is lower than in the Phase 2.6 table, for both versions. Real frames counted by the browser while the test driver drives, 6 s per event. The game may lower its own picture size when it is slow, so the width used is listed too.
+
+| Frames per second | Phase 2.6 | Now |
+| --- | --- | --- |
+| Low, City | 30.3, 32.5 | 33.6, 23.4 |
+| Low, Lake Loop | 36.6, 34.9 | 30.6, 31.6 |
+| Low, Forest | 33.1, 33.9 | 33.3, 34.7 |
+| Low, picture width | 921 | 1075 (one Lake Loop run: 946) |
+| Medium, City / Loop / Forest | 26.6 / 32.5 / 30.6 | 22.5 / 25.6 / 30.8 |
+| Medium, picture width | 786 to 933 | 1081 |
+| High, City / Loop / Forest | 13.2 / 15.7 / 22.3 | 12.1 / 13.5 / 14.6 |
+| High, picture width | 921 to 1351 | 1226 to 1419 |
+| Ultra, one whole frame | about 145 ms | 160 to 220 ms |
+
+New locations on Low: Red Mesa Canyon 43.7, Azure Cliffs 37.3, Skyline Expressway 38.5, Emerald Rainforest 32.9, Ember Volcano 36.8. The first start of a location takes about 5 to 16 s behind the loading screen.
+
+On this computer Low is the one to play. Medium is usable, High and Ultra are not.
+
+What paid for the new looks: opponents switch to a light model sooner, mirror images and car reflections use light car models, trees and houses in the new locations have a light far version, and the costly edge smoothing (MSAA) runs on High and Ultra only. Low and Medium smooth edges with FXAA, so very thin branches can still look dotted.
+
+### Pictures
+Left Phase 2.6, right now; same place, camera, car, time of day and quality level: [world](phase-2-6-1/world.jpg), [all 12 cars](phase-2-6-1/cars.jpg), [close-ups](phase-2-6-1/car-close.jpg), [Medium, High and Ultra](phase-2-6-1/presets.jpg). New: [locations, jumps and crashes](phase-2-6-1/locations.jpg).

@@ -13,14 +13,16 @@ The menu has Start game, New game (mode, then map, then car), Modes, Maps, Cars 
 
 | Mode | Maps |
 | --- | --- |
-| Race, five opponents | City, Lake Loop, Forest, Frozen Lake |
-| Time trial against your ghost | Forest, Lake Loop, City, Frozen Lake |
+| Race, five opponents | City, Lake Loop, Forest, Frozen Lake, and the five race locations |
+| Time trial against your ghost | Forest, Lake Loop, City, Frozen Lake, and the five race locations |
 | Free roam with traffic | City, Lake Loop, Forest, Frozen Lake |
 | Ice drift | Frozen Lake |
 | Police chase | City |
 | Demolition | Arena |
 
 The garage holds 12 cars in four classes. Lamps, signs, traffic lights, hydrants, benches and bins break when hit. All opponents are computer-driven; there is no online play.
+
+The race locations are Red Mesa Canyon, Azure Cliffs, Skyline Expressway (a city at night), Emerald Rainforest and Ember Volcano. Their roads climb, drop and cross over themselves, and barriers and nets keep every car on the road. Long jumps play in slow motion with the camera going round the car (Settings > Effects > Slow-motion jumps). A hard crash there tears the car apart; it is put back on the road, repaired, after about four seconds.
 
 ## Controls
 | Key | Action |
@@ -61,6 +63,9 @@ Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflectio
 | `controls.js`, `input.js` | How keys, stick and triggers become steering and pedals; reading the devices |
 | `cull.js`, `glow.js` | Skips scenery that cannot be seen; lamp glows and the blur of spinning wheels |
 | `menu.js`, `hud.js`, `camera.js`, `effects.js` | Menus, on-screen display, cameras, smoke and skid marks |
+| `tracks.js`, `trackview.js`, `trackparts.js` | The five race locations: road and rules (no drawing); how they look; trees, houses and rocks |
+| `stunt.js` | Slow-motion jumps, their camera, and cars breaking apart |
+| `carbody.js`, `carart.js` | Body shapes of the 12 cars; paint, lamp and plate pictures |
 | `cars.js`, `kits.js`, `garage.js`, `arena.js` | Car models, arena kits, the garage room, the demolition arena |
 | `world.js`, `terrain.js`, `forest.js`, `city.js`, `props.js`, `water.js`, `breaks.js` | The open world and everything that stands in it |
 | `sky.js`, `post.js`, `reflect.js`, `particles.js`, `textures.js`, `photo.js`, `shared.js`, `noise.js`, `audio.js` | Light, image effects, reflections, textures and sound |
@@ -68,7 +73,7 @@ Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflectio
 `assets.js` and `game.js` are built files. They are kept in Git so any version runs without a build step.
 
 ## Tests
-`npm run test:cars` measures all 12 cars, and `npm run test:driving` checks ABS, traction control, gears, driven wheels, stability and drifting. `npm run test:collisions` checks crashes and `npm run test:ai` drives opponents and traffic through the real world. `npm run test:handling` drives every car with keyboard keys: steering, grip, braking, drifting and recovery. They need no browser; run them one at a time, because the timing check fails on a busy computer.
+`npm run test:cars` measures all 12 cars, and `npm run test:driving` checks ABS, traction control, gears, driven wheels, stability and drifting. `npm run test:collisions` checks crashes and `npm run test:ai` drives opponents and traffic through the real world. `npm run test:handling` drives every car with keyboard keys: steering, grip, braking, drifting and recovery. `npm run test:tracks` checks the five locations: slopes, bridges, jumps, barriers and opponents. They need no browser; run them one at a time, because the timing check fails on a busy computer.
 
 `node tests/handling.mjs` prints the handling tables, `--from <folder>` does the same for another copy of the game to compare with, and `--roads` drives the real roads with keys only.
 
