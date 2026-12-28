@@ -81,3 +81,29 @@ City race, Low quality, Intel HD 620, both versions measured one after the other
 | Frames per second | 21 | 27 |
 
 The graphics card is the limit; physics is about 1% of a frame. The frame rates were lower than the baseline in both versions on this occasion, so compare only within this table. The difference between the two versions is within normal variation.
+
+## Phase 2: collisions, opponents and traffic
+
+### Opponents in the game itself
+Eight races per event with the same automated player (cars 1, 4, 8 and 11). The random seed turned out to change little, so treat them as four different races run twice. "Before" is Phase 1.
+
+| Event | Put back on the road, before / now | Left the road | Spins |
+| --- | --- | --- | --- |
+| Lake Loop | 6 / 0 | 64 / 8 | 24 / 1 |
+| Forest | 0 / 0 | 20 / 7 | 7 / 0 |
+| City | 2 / 0 | not measured | 4 / 2 |
+| Frozen Lake | 0 / 0 | 0 / 0 | 0 / 0 |
+
+Some of the remaining cases come from the automated player running into an opponent. Without a player (`npm run test:ai`), 20 opponents per event give 0 put back, 0 off the road and 1 spin (city).
+
+### Computer cost
+Low quality, Intel HD 620, Chrome, sound off, versions measured in turn. Frame rates vary by a third between runs of the same version, so small differences mean nothing.
+
+| | Phase 1 (2 runs) | Now (3 runs) |
+| --- | --- | --- |
+| One car, one physics step (microseconds), city | 8.6, 11.9 | 7.2, 5.5, 6.1 |
+| All game logic for one frame (ms), city | 0.3, 0.3 | 0.2, 0.2, 0.2 |
+| Frames per second, city | 22.5, 33.8 | 23.2, 34.0, 30.8 |
+| Frames per second, Lake Loop | 33.7, 34.4 | 22.3, 33.5, 32.4 |
+
+Whole frame including the graphics card, from the same six fixed viewpoints (second pass): Phase 1 28.4, 25.3, 30.1, 27.0, 26.2, 20.0 ms; now 28.4, 24.0, 29.2, 29.4, 27.9, 18.7 ms. The triangle count is the same within 1% and there are 1 to 5% more draw calls. In a race the picture can cost more than before when more opponents are close to the camera.

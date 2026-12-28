@@ -37,7 +37,7 @@ The garage holds 12 cars in four classes. Lamps, signs, traffic lights, hydrants
 
 A gamepad works too: triggers drive, A is the handbrake, X or RB fires, Y and B change gear.
 
-Gearbox (automatic or manual), ABS and traction control are separate choices in Settings.
+Gearbox (automatic or manual), ABS and traction control are separate choices in Settings. So is how strong the opponents are: Easy, Normal or Hard, from the next race.
 
 ## Slow computer?
 Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflections".
@@ -50,7 +50,8 @@ Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflectio
 | `config.js`, `state.js` | Quality levels, events, modes, maps; shared state and saved records |
 | `race.js`, `modes.js` | Starting events, race rules, results; ghost, drift, police, arena entry |
 | `physics.js`, `specs.js` | The four-wheel vehicle: engine, gearbox, tyres, suspension; the mechanical figures of each car |
-| `drivers.js` | Opponents, traffic and car-to-car contact |
+| `ai.js`, `drivers.js` | How opponents and traffic drive (no drawing, so tests can run it); their car models |
+| `contact.js`, `solids.js`, `debris.js` | Crashes: momentum, energy and crushing; guardrails and parked cars; parts that come off |
 | `menu.js`, `hud.js`, `input.js`, `camera.js`, `effects.js` | Menus, on-screen display, controls, cameras, smoke and skid marks |
 | `cars.js`, `kits.js`, `garage.js`, `arena.js` | Car models, arena kits, the garage room, the demolition arena |
 | `world.js`, `terrain.js`, `forest.js`, `city.js`, `props.js`, `water.js`, `breaks.js` | The open world and everything that stands in it |
@@ -59,10 +60,12 @@ Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflectio
 `assets.js` and `game.js` are built files. They are kept in Git so any version runs without a build step.
 
 ## Tests
-`npm run test:cars` measures all 12 cars, and `npm run test:driving` checks ABS, traction control, gears, driven wheels, stability and drifting. Both take a few seconds and need no browser.
+`npm run test:cars` measures all 12 cars, and `npm run test:driving` checks ABS, traction control, gears, driven wheels, stability and drifting. `npm run test:collisions` checks crashes and `npm run test:ai` drives opponents and traffic through the real world. They take from a few seconds to half a minute and need no browser.
 
 `npm run test:serve` serves the game at http://127.0.0.1:5180 with its own saved records, so yours are not touched. Load `tests/playtest.js` there and call:
 - `playtest.full('city', 260)`: plays an event to its end and reports the result
+- `playtest.survey('loop', [0, 3, 7, 10], 330)`: races with several cars and counts how often opponents leave the road, spin or get stuck
+- `playtest.perf()`: speed on this computer; read `playtest.result` after about 50 seconds
 - `playtest.trace('city', 20)`: a fingerprint of where every car went, to prove a change did not alter driving
 
 Measurements are in [docs/performance.md](docs/performance.md).
