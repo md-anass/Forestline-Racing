@@ -6,6 +6,18 @@ import { poolGLSL } from './water.js';
 import { clamp } from './noise.js';
 const CH = 64, CN = SIZE / (CH * CELL);
 
+// Asphalt: scanned grain close up, patches of repair, damp and frost that do not repeat with the road texture
+export const grain = (T) => (s) => { s.uniforms.tGr = { value: T.asphalt ? T.asphalt.pack : T.snow.pack }; s.uniforms.tMa = { value: T.snow.pack }; s.vertexShader = 'varying vec3 vRW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRW = ( modelMatrix * vec4( position, 1. ) ).xyz;'); };
+const road = (T) => (s) => {
+  grain(T)(s); s.fragmentShader = 'uniform sampler2D tGr, tMa; varying vec3 vRW; float gWet;\n' + s.fragmentShader
+    .replace('#include <map_fragment>', `#include <map_fragment>
+      vec4 ma = texture2D( tMa, vRW.xz * .013 ), mb = texture2D( tMa, vRW.zx * .0047 ); float rd = length( vViewPosition ), lx = abs( vMapUv.x - .5 ) * 16., white = smoothstep( .3, .62, diffuseColor.g ), lane = smoothstep( .3, .6, lx ) * smoothstep( 4.7, 4.2, lx );
+      vec3 tar = vec3( .062, .064, .068 ) * ( .75 + .6 * mb.x ); diffuseColor.rgb = mix( diffuseColor.rgb, tar, white * lane * smoothstep( .44, .52, ma.x + ( mb.y - .5 ) * .5 ) ); white *= 1. - lane;
+      gWet = smoothstep( .5, .68, mb.x + ( ma.y - .5 ) * .6 ) * ( 1. - white ); float track = exp( - pow( ( abs( lx - 2.5 ) - .78 ) / .3, 2. ) );
+      diffuseColor.rgb *= ( .8 + .5 * ma.w * mb.w ) * ( 1. - .3 * gWet ) * ( 1. - .16 * track * ( 1. - white ) );
+      if( rd < 38. ){ vec4 gr = texture2D( tGr, vRW.xz * .42 ); diffuseColor.rgb *= mix( 1., .55 + .62 * gr.w + ( gr.x - .5 ) * .5, smoothstep( 38., 10., rd ) * ( 1. - white * .8 ) ); }`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix( roughnessFactor, .24, gWet * .8 );');
+};
 export class Terrain {
   constructor(scene, world, T) {
     this.w = world; this.chunks = []; this.idx = {};
@@ -21,14 +33,18 @@ export class Terrain {
           vec3 bw = abs( wn ); bw = pow( bw, vec3( 4. ) ); bw /= bw.x + bw.y + bw.z;
           float steep = 1. - wn.y + ( s2.w - .8 ) * .25 + ( s1.y - .5 ) * .12;
           float rk = smoothstep( .13, .25, steep );
-          vec3 snowC = mix( vec3( .74, .8, .9 ), vec3( .93, .95, .98 ), s1.w * s2.w );
+          vec3 snowC = mix( vec3( .74, .8, .9 ), vec3( .93, .95, .98 ), s1.w * s2.w ) * ( .93 + .14 * s2.x );
           vec3 bump = vec3( dv.x, 0., dv.y );
           gRough = mix( .6, .85, s1.z ); gAO = s1.w * mix( .75, 1., s2.w );
           if( rk > .01 ){
-            vec4 r1 = texture2D( tRock, vW.zy * .045 ) * bw.x + texture2D( tRock, vW.xy * .045 ) * bw.z + texture2D( tRock, vW.xz * .045 ) * bw.y;
+            // far slopes use the scan at a quarter of the size, so its repeat never shows as a grid
+            float fs = smoothstep( 90., 260., dist ), big = texture2D( tSnow, vec2( ( vW.x + vW.z ) * .0011, vW.y * .0085 ) ).x, spot = texture2D( tSnow, vW.xz * .0029 ).y; vec4 r1 = vec4( 0. ); vec3 rc = vec3( 0. ); vec2 ux = vW.zy * .045, uy = vW.xz * .045, uz = vW.xy * .045;
+            if( fs < .99 ){ r1 = texture2D( tRock, ux ) * bw.x + texture2D( tRock, uz ) * bw.z + texture2D( tRock, uy ) * bw.y; rc = texture2D( tRockC, ux ).rgb * bw.x + texture2D( tRockC, uz ).rgb * bw.z + texture2D( tRockC, uy ).rgb * bw.y; }
+            if( fs > .01 ){ vec2 sh = vec2( .37, .61 ); r1 = mix( r1, texture2D( tRock, ux * .23 + sh ) * bw.x + texture2D( tRock, uz * .23 + sh ) * bw.z + texture2D( tRock, uy * .23 ) * bw.y, fs ); rc = mix( rc, texture2D( tRockC, ux * .23 + sh ).rgb * bw.x + texture2D( tRockC, uz * .23 + sh ).rgb * bw.z + texture2D( tRockC, uy * .23 ).rgb * bw.y, fs ); }
             float cav = smoothstep( .55, 1., r1.w );
             rk = clamp( rk * 1.7 - smoothstep( .5, .85, r1.y ) * .5, 0., 1. );
-            vec3 rc = ( texture2D( tRockC, vW.zy * .045 ).rgb * bw.x + texture2D( tRockC, vW.xy * .045 ).rgb * bw.z + texture2D( tRockC, vW.xz * .045 ).rgb * bw.y ) * ( .6 + .5 * s2.x ); rc = mix( vec3( dot( rc, vec3( .3, .6, .1 ) ) ), rc, .3 ) * vec3( .74, .79, .86 );
+            rc *= .5 + .75 * smoothstep( .3, .7, big ) * ( .55 + .9 * spot ); rc = mix( vec3( dot( rc, vec3( .3, .6, .1 ) ) ), rc, .38 ) * mix( vec3( .72, .78, .86 ), vec3( .92, .84, .76 ), smoothstep( .42, .62, spot ) );
+            rk *= 1. - .75 * smoothstep( .56, .7, big ) * smoothstep( .45, .2, steep ); // snow holds on the ledges
             snowC = mix( snowC, rc, rk ); gRough = mix( gRough, r1.z, rk ); gAO = mix( gAO, r1.w, rk );
             vec2 rb = ( r1.xy - .5 ) * 2.4; bump = mix( bump, vec3( rb.x * ( bw.y + bw.z ), rb.y * ( bw.x + bw.z ), rb.x * bw.x + rb.y * bw.y ), rk );
           }
@@ -86,7 +102,7 @@ export class Terrain {
     }
   }
   road(scene, T) {
-    const mat = patch(new THREE.MeshStandardMaterial({ map: T.road.map, normalMap: T.road.normalMap, roughnessMap: T.road.orm, aoMap: T.road.orm, roughness: 1, normalScale: new THREE.Vector2(0.9, 0.9) }), null, 'std');
+    const mat = patch(new THREE.MeshStandardMaterial({ map: T.road.map, normalMap: T.road.normalMap, roughnessMap: T.road.orm, aoMap: T.road.orm, roughness: 1, normalScale: new THREE.Vector2(0.9, 0.9) }), road(T), 'road');
     this.roadMat = mat;
     const lat = [-8.6, -7, 0, 7, 8.6];
     this.w.roads.forEach((r, id) => {
@@ -119,10 +135,11 @@ export class Lakes {
           vec2 p = vW.xz * .034, off = V.xz / max( V.y, .16 );
           vec4 a = texture2D( tIce, p ), b = texture2D( tIce, p * 1.7 - off * .012 + .3 ), c = texture2D( tIce, p * .6 - off * .03 + .7 );
           vec4 s1 = texture2D( tSnow, vW.xz * .012 ), s2 = texture2D( tSnow, vW.zx * .0031 ), s3 = texture2D( tSnow, vW.xz * .12 );
-          float drift = ( s1.x - .5 ) * 1.6 + ( s1.y - .5 ) * 1.2 + ( s2.x - .5 ) * 1.8 + ( s2.y - .5 ) * 1.4 + ( s3.x - .5 ) * .35 - .04;
-          gSnow = smoothstep( .05, .3, drift );
+          vec2 wd = vec2( dot( vW.xz, vec2( .8, .6 ) ), dot( vW.xz, vec2( -.6, .8 ) ) ); vec4 s4 = texture2D( tSnow, wd * vec2( .0045, .021 ) ); // powder blown into streaks along the wind
+          float drift = ( s1.x - .5 ) * .9 + ( s2.x - .5 ) * 1.5 + ( s2.y - .5 ) * 1.2 + ( s4.x - .5 ) * 1.5 + ( s4.y - .5 ) * .8 + ( s3.x - .5 ) * .5 + ( s3.w - .8 ) * .5 - .08;
+          gSnow = smoothstep( -.02, .42, drift ); gSnow *= mix( .8, 1., gSnow );
           float crack = smoothstep( .3, .75, a.z ), deep = smoothstep( .3, .8, b.z ) * .5 + smoothstep( .3, .8, c.z ) * .35;
-          vec3 ice = mix( vec3( .012, .06, .085 ), vec3( .05, .2, .26 ), s2.x ) + vec3( .1, .27, .33 ) * deep + vec3( .5, .62, .68 ) * crack * .55;
+          vec3 ice = mix( vec3( .014, .034, .044 ), vec3( .055, .115, .138 ), smoothstep( .3, .7, s2.x ) ) + vec3( .085, .155, .18 ) * deep + vec3( .5, .57, .61 ) * crack * .5;
           diffuseColor.rgb = mix( ice, vec3( .84, .89, .95 ), gSnow );
           gRough = mix( a.z * .75, .8, gSnow ); gAO = mix( 1., s3.w, gSnow );
           vec2 nn = mix( ( a.xy - .5 ) * .5 + ( s3.xy - .5 ) * .08, ( s3.xy - .5 ) * 1.2, gSnow ) * smoothstep( 260., 15., dist );
@@ -133,13 +150,13 @@ export class Lakes {
             gRough = mix( mix( gRough, .5, slush ), .03, wat ); gSnow = mix( max( gSnow, slush * .7 ), 0., wat ); gAO = mix( gAO, 1., wat ); a.z *= 1. - wat; gN = normalize( mix( gN, vec3( - rg.x, 1., - rg.y ), wat ) ); }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max( gRough, .08 );')
         .replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( gN, 0. ) ).xyz );')
-        .replace('#include <lights_fragment_begin>', sssGLSL('.25, .8, 1.', 0.5, 1.6))
+        .replace('#include <lights_fragment_begin>', sssGLSL('.5, .82, 1.', 0.3, 0.5))
         .replace('#include <aomap_fragment>', `
           reflectedLight.indirectDiffuse *= gAO;
           float fr = .035 + .965 * pow( 1. - saturate( dot( V, gN ) ), 5. );
           if( uRefl > .5 ){ vec2 ru = vR.xy / vR.w + gN.xz * mix( .07, .13, wat );
             vec3 rc = textureLod( tRefl, ru, gRough * 5. ).rgb;
-            reflectedLight.indirectSpecular = rc * min( fr * 1.25 + .05, 1. ) * ( 1. - gSnow * .93 ) * ( 1. - a.z * .45 ); }`);
+            reflectedLight.indirectSpecular = rc * min( fr * 1.25 + .07, 1. ) * ( 1. - gSnow * .93 ) * ( 1. - a.z * .45 ); }`);
     }, 'ice');
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2), mat);
     this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; scene.add(this.mesh);

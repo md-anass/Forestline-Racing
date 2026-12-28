@@ -3,14 +3,15 @@
 import * as THREE from 'three';
 
 export const TIMES = {
-  dawn: { name: 'Golden dawn', az: -2.2, el: 0.2, sun: [1, 0.66, 0.36], sunI: 4.6, zen: [0.13, 0.27, 0.56], hor: [0.86, 0.6, 0.46], fog: [0.62, 0.55, 0.58], fogD: 0.00055, env: 0.8, exp: 0.95, cloud: 0.55, night: 0, vol: 1.0,
-    grade: { lift: [0.006, 0.012, 0.03], gamma: [1.0, 1.0, 0.98], gain: [1.08, 1.0, 0.92], sat: 1.12, con: 1.08 } },
-  noon: { name: 'Clear noon', bright: 0.62, az: -0.9, el: 0.55, sun: [1, 0.94, 0.84], sunI: 4.2, zen: [0.09, 0.24, 0.62], hor: [0.62, 0.76, 0.92], fog: [0.6, 0.73, 0.87], fogD: 0.0004, env: 0.8, exp: 0.78, cloud: 0.42, night: 0, vol: 0.45,
-    grade: { lift: [0.0, 0.004, 0.012], gamma: [1, 1, 1.02], gain: [1.02, 1.0, 1.0], sat: 1.14, con: 1.1 } },
-  dusk: { name: 'Crimson dusk', bright: 0.42, az: 2.5, el: 0.13, sun: [1, 0.42, 0.2], sunI: 4.4, zen: [0.1, 0.13, 0.36], hor: [0.95, 0.42, 0.32], fog: [0.5, 0.34, 0.42], fogD: 0.0007, env: 0.75, exp: 1.1, cloud: 0.62, night: 0.12, vol: 1.2,
-    grade: { lift: [0.012, 0.006, 0.035], gamma: [1.0, 0.98, 1.02], gain: [1.08, 0.97, 0.96], sat: 1.15, con: 1.08 } },
-  night: { name: 'Polar night', az: 0.8, el: 0.5, sun: [0.55, 0.7, 1], sunI: 0.75, zen: [0.006, 0.014, 0.04], hor: [0.03, 0.07, 0.12], fog: [0.028, 0.055, 0.09], fogD: 0.0007, env: 1.0, exp: 1.75, cloud: 0.25, night: 1, vol: 0.5,
-    grade: { lift: [0.0, 0.008, 0.022], gamma: [0.98, 1.0, 1.04], gain: [0.96, 1.0, 1.08], sat: 1.1, con: 1.06 } },
+  // mist: low haze. fogSun: colour of the haze towards the sun. grade: small corrections only, the light itself sets the mood
+  dawn: { name: 'Golden dawn', az: -2.2, el: 0.2, sun: [1, 0.7, 0.43], sunI: 4.9, zen: [0.15, 0.29, 0.58], hor: [0.8, 0.63, 0.55], fog: [0.56, 0.57, 0.66], fogSun: [1.15, 0.78, 0.5], fogD: 0.0005, mist: 0.3, env: 0.82, exp: 1.0, cloud: 0.4, night: 0, vol: 0.85,
+    grade: { lift: [0.0, 0.004, 0.012], gamma: [1.0, 1.0, 1.0], gain: [1.02, 1.0, 0.98], sat: 1.1, con: 1.05 } },
+  noon: { name: 'Clear noon', bright: 0.62, az: -0.9, el: 0.55, sun: [1, 0.95, 0.87], sunI: 4.4, zen: [0.09, 0.24, 0.62], hor: [0.62, 0.76, 0.92], fog: [0.6, 0.73, 0.87], fogSun: [0.95, 0.93, 0.9], fogD: 0.0004, mist: 0.16, env: 0.8, exp: 0.95, cloud: 0.42, night: 0, vol: 0.35,
+    grade: { lift: [0.0, 0.002, 0.004], gamma: [1, 1, 1], gain: [1.01, 1.0, 0.995], sat: 1.1, con: 1.06 } },
+  dusk: { name: 'Crimson dusk', bright: 0.44, az: 2.5, el: 0.13, sun: [1, 0.5, 0.28], sunI: 4.6, zen: [0.1, 0.13, 0.36], hor: [0.9, 0.46, 0.36], fog: [0.46, 0.36, 0.44], fogSun: [1.1, 0.55, 0.32], fogD: 0.0006, mist: 0.3, env: 0.85, exp: 1.12, cloud: 0.62, night: 0.12, vol: 0.9,
+    grade: { lift: [0.004, 0.003, 0.014], gamma: [1.0, 0.99, 1.01], gain: [1.03, 0.99, 0.98], sat: 1.04, con: 1.05 } },
+  night: { name: 'Polar night', az: 0.8, el: 0.5, sun: [0.62, 0.74, 1], sunI: 0.8, zen: [0.007, 0.013, 0.032], hor: [0.032, 0.06, 0.1], fog: [0.026, 0.045, 0.072], fogSun: [0.05, 0.075, 0.11], fogD: 0.0006, mist: 0.25, env: 1.0, exp: 1.85, cloud: 0.25, night: 1, vol: 0.45,
+    grade: { lift: [0.0, 0.004, 0.01], gamma: [1.0, 1.0, 1.02], gain: [0.98, 1.0, 1.04], sat: 1.0, con: 1.04 } },
 };
 const FSQ = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 const FRAG = `
@@ -35,7 +36,7 @@ void main(){
     float band = 0.;
     for( int i=0;i<3;i++ ){ float o = float(i) * 1.7, e = .2 + float(i) * .13 + .16 * sin( a * 2. + w * 4. + o );
       band += exp( - max( d.y - e, 0. ) * 5.5 ) * smoothstep( e - .03, e + .02, d.y ) * ( .35 + .65 * n( vec2( a * 38. + w * 14. + o, o ) ) ) * smoothstep( .3, .75, n( vec2( a * 1.7 + o, o * 3. ) ) ); }
-    c += mix( vec3( .08, 1., .42 ), vec3( .45, .2, .95 ), smoothstep( .25, .8, d.y ) ) * band * .42;
+    c += mix( vec3( .08, 1., .42 ), vec3( .45, .2, .95 ), smoothstep( .25, .8, d.y ) ) * band * .3;
   }
   if( hdr > .5 ){ vec3 s = texture2D( tH, vec2( fract( vUv.x + hRot ), 1. - vUv.y ) ).rgb * hGain; float m = max( s.r, max( s.g, s.b ) ); c = s * min( 1., 7. / max( m, .001 ) ); }
   c = mix( c, fogC, smoothstep( mix( .1, .05, hdr ), -.015, d.y ) );

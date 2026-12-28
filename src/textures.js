@@ -100,35 +100,37 @@ export function makeTextures(photo) {
 function canvasTex(c, srgb = true) {
   const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-// A snow-laden spruce bough, drawn needle by needle
+// A snow-laden spruce bough, drawn needle by needle. Shoots darken towards the stem; snow lies along the top of each one.
 function bough() {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const g = c.getContext('2d'), r = rng(5);
+  const S = 2, c = document.createElement('canvas'); c.width = c.height = 256 * S;
+  const g = c.getContext('2d'), r = rng(5); g.scale(S, S);
   g.lineCap = 'round';
   const twig = (x0, y0, x1, y1, len) => {
-    const n = Math.hypot(x1 - x0, y1 - y0) / 1.7, a = Math.atan2(y1 - y0, x1 - x0);
+    const n = Math.hypot(x1 - x0, y1 - y0) / 1.15, a = Math.atan2(y1 - y0, x1 - x0);
     for (let i = 0; i < n; i++) {
       const t = i / n, x = lerp(x0, x1, t), y = lerp(y0, y1, t);
       for (const s of [-1, 1]) {
-        const b = a + s * (0.75 + r() * 0.5), l = len * (0.6 + r() * 0.6) * (1 - t * 0.5), k = 30 + r() * 34;
-        g.strokeStyle = `rgb(${k * 0.62},${k * 1.12},${k * 0.78})`; g.lineWidth = 2.1;
+        const b = a + s * (0.6 + r() * 0.5), l = len * (0.55 + r() * 0.6) * (1 - t * 0.55), k = (22 + r() * 34) * (0.6 + 0.6 * t);
+        g.strokeStyle = `rgb(${k * 0.66},${k * 1.1},${k * 0.72})`; g.lineWidth = 1.5;
         g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); g.stroke();
       }
     }
   };
   const side = [];
-  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) {
-    const y = 236 - i * 23, w = (1 - Math.pow(Math.abs(i - 3) / 7.5, 1.6)) * 104 + 12;
-    side.push([128, y, 128 + s * w, y - 34 - r() * 16]);
+  for (let i = 0; i < 11; i++) for (const s of [-1, 1]) {
+    const y = 240 - i * 19.5, w = (1 - Math.pow(Math.abs(i - 3.4) / 9, 1.6)) * 106 + 8;
+    side.push([128, y, 128 + s * w, y - 32 - r() * 20]);
   }
-  g.globalAlpha = 0.9; g.fillStyle = '#17261c'; g.beginPath(); g.moveTo(128, 8); side.forEach((s) => s[2] > 128 && 0); for (const s of side.filter((s) => s[2] > 128).reverse()) g.lineTo(s[2] - 12, s[3] + 10); g.lineTo(128, 250); for (const s of side.filter((s) => s[2] < 128)) g.lineTo(s[2] + 12, s[3] + 10); g.fill(); g.globalAlpha = 1;
-  side.forEach((s) => twig(...s, 24)); twig(128, 256, 128, 14, 20);
-  side.push([128, 236, 128, 24]);
-  for (const s of side) for (let i = 0; i < 13; i++) {
-    const t = 0.12 + r() * 0.84, x = lerp(s[0], s[2], t), y = lerp(s[1], s[3], t), k = 205 + r() * 50;
-    g.fillStyle = `rgba(${k * 0.93},${k * 0.97},${k},.92)`;
-    g.beginPath(); g.ellipse(x + (r() - 0.5) * 22, y + (r() - 0.5) * 22, 2 + r() * 6, 2 + r() * 4, r() * 3, 0, 7); g.fill();
-  }
+  const L = side.filter((s) => s[2] < 128), R = side.filter((s) => s[2] > 128).reverse();
+  g.globalAlpha = 0.9; g.fillStyle = '#121d15'; g.beginPath(); g.moveTo(128, 8); for (const s of R) { g.lineTo(s[2] - 14, s[3] + 11); g.lineTo(lerp(128, s[2], 0.55), s[3] + 22); } g.lineTo(128, 250); for (const s of L) { g.lineTo(lerp(128, s[2], 0.55), s[3] + 22); g.lineTo(s[2] + 14, s[3] + 11); } g.fill(); g.globalAlpha = 1;
+  side.forEach((s) => twig(...s, 21)); twig(128, 256, 128, 12, 18);
+  side.push([128, 240, 128, 22]);
+  // powder: a soft broken line of small dabs, thickest halfway out
+  for (const s of side) { const q = 0.55 + r() * 0.45; for (let i = 0; i < 95; i++) {
+    const t = 0.1 + r() * 0.86; if (Math.sin(t * 9 + s[1]) * 0.35 + r() > q) continue; const h = Math.sin(t * 3.1), x = lerp(s[0], s[2], t), y = lerp(s[1], s[3], t), k = 196 + r() * 56, d = (r() + r() + r() - 1.5) * 9 * h;
+    g.fillStyle = `rgba(${k * 0.93},${k * 0.97},${k},${0.55 + r() * 0.4})`;
+    g.beginPath(); g.ellipse(x + (r() - 0.5) * 5, y + d - 2, 1.2 + r() * 3.2 * h, 0.8 + r() * 1.7, Math.atan2(s[3] - s[1], s[2] - s[0]) + (r() - 0.5), 0, 7); g.fill();
+  } }
   return canvasTex(c);
 }
 function puff() {

@@ -2,7 +2,7 @@
 
 
 export const QUALITY = {
-  low: { name: 'Low', see: 420, scale: 0.6, shadow: 1024, taps: 4, refl: 0.22, rip: 160, cube: 64, rate: 0.5, near: 65, far: 520, detail: 0.6, ao: 5, vol: 6, mb: 4, snow: 700, fancy: false, samples: 0 },
+  low: { name: 'Low', see: 420, scale: 0.6, shadow: 1024, taps: 4, refl: 0.22, rip: 160, cube: 64, rate: 0.5, near: 65, far: 520, detail: 0.6, ao: 5, vol: 6, mb: 5, snow: 700, fancy: false, samples: 0 },
   medium: { name: 'Medium', see: 600, scale: 0.8, shadow: 1024, taps: 6, refl: 0.32, rip: 224, cube: 96, rate: 1, near: 90, far: 700, detail: 0.8, ao: 7, vol: 9, mb: 6, snow: 1500, fancy: true, samples: 0 },
   high: { name: 'High', see: 800, scale: 1, shadow: 2048, taps: 9, refl: 0.5, rip: 256, cube: 160, rate: 2, near: 130, far: 950, detail: 1.1, ao: 10, vol: 16, mb: 8, snow: 2600, fancy: true, samples: 0 },
   ultra: { name: 'Ultra', see: 1200, scale: 1.25, shadow: 4096, taps: 14, refl: 0.75, rip: 384, cube: 256, rate: 3, near: 170, far: 1300, detail: 1.5, ao: 14, vol: 26, mb: 12, snow: 4000, fancy: true, samples: 4 },

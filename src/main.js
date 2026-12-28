@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { $, $$, G, ORDER, V3, ctl, fx, game, save, sound, step, store, tmp, tmp2 } from './state.js';
 import { QUALITY } from './config.js';
-import { U, installSoftShadows } from './shared.js';
+import { U, installAir, installSoftShadows } from './shared.js';
 import { loadPhotos } from './photo.js';
 import { makeTextures } from './textures.js';
 import { World } from './world.js';
@@ -42,7 +42,7 @@ export async function init() {
   const gl = game.R.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
   const url = new URLSearchParams(location.search).get('q');
   game.qk = url || store.quality || (/Intel.*(HD|UHD)|SwiftShader|Basic Render|Mali|Adreno/i.test(gpu) ? 'low' : /RTX|RX [67]/i.test(gpu) ? 'high' : 'medium'); if (!QUALITY[game.qk]) game.qk = 'medium'; game.q = QUALITY[game.qk];
-  installSoftShadows(game.q.taps);
+  installSoftShadows(game.q.taps, game.qk !== 'low'); installAir();
   game.scene = new THREE.Scene(); game.scene.fog = new THREE.FogExp2(0xffffff, 0.0005); game.cam = new THREE.PerspectiveCamera(58, 1, 0.3, 5200);
   await step('Painting snow, rock, ice and asphalt', 0.15); await step('Unpacking photo textures and skies', 0.18); const photo = await loadPhotos(); G.hdr = photo ? photo.hdr : {}; game.T = makeTextures(photo);
   await step('Raising mountains and freezing lakes', 0.35); game.world = new World();
@@ -53,7 +53,7 @@ export async function init() {
   game.sky = new Sky(game.R, game.scene); game.sun = new THREE.DirectionalLight(0xffffff, 3); game.sun.castShadow = true; game.sun.shadow.mapSize.set(game.q.shadow, game.q.shadow); game.sun.shadow.bias = -0.0012; game.sun.shadow.normalBias = 0.05;
   const s = (game.sun.userData.ext = game.qk === 'low' ? 48 : 64); Object.assign(game.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 420 }); game.scene.add(game.sun, game.sun.target);
   game.R.shadowMap.enabled = true; game.R.shadowMap.type = THREE.PCFSoftShadowMap; game.R.shadowMap.autoUpdate = false;
-  game.spot = new THREE.SpotLight(0xe4eeff, 0, 110, 0.5, 0.65, 1.3); game.scene.add(game.spot, game.spot.target);
+  game.spot = new THREE.SpotLight(0xf2f0e6, 0, 130, 0.6, 0.8, 1.15); game.scene.add(game.spot, game.spot.target);
   game.snow = new Snowfall(game.scene, game.q.snow); game.spray = new Spray(game.scene, game.T.puff, game.qk === 'low' ? 220 : 420); game.tracks = new Tracks(game.scene); game.post = new Post(game.R, game.q);
   G.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: game.T.blob, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 12); G.blob.frustumCulled = false; G.blob.renderOrder = 54; G.blob.count = 0; game.scene.add(G.blob);
   G.gates = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.13, 3.4, 8).translate(0, 1.7, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 1.5, 0.15) }), 120); G.gates.count = 0; G.gates.frustumCulled = false; game.scene.add(G.gates);
@@ -80,9 +80,9 @@ export function setCar() { game.car && game.car.dispose(); const c = CARS[game.c
 // driver aids and gearbox, as saved in Settings
 export function aids() { game.player.abs = store.abs !== false; game.player.tc = store.tc !== false; game.player.manual = store.gearbox === 'manual'; }
 export function setTime(k) {
-  game.time = k; const t = TIMES[k]; G.sunD = game.sky.set(t, G.hdr[k]).clone(); game.sun.color.setRGB(...t.sun); game.sun.intensity = t.sunI; game.scene.fog.color.setRGB(...t.fog); game.scene.fog.density = t.fogD; game.lakes.dirty = true;
+  game.time = k; const t = TIMES[k]; G.sunD = game.sky.set(t, G.hdr[k]).clone(); game.sun.color.setRGB(...t.sun); game.sun.intensity = t.sunI; game.scene.fog.color.setRGB(...t.fog); game.scene.fog.density = t.fogD; U.uFogS.value.set(G.sunD.x, G.sunD.y, G.sunD.z, t.mist); U.uFogSun.value.setRGB(...t.fogSun.map((v) => v * (G.hdr[k] ? 0.85 : 1))); U.uFogUp.value.setRGB(...t.fog.map((v, i) => lerp(v, t.zen[i] * 1.4, 0.45))); game.lakes.dirty = true;
   const a = 0.32 + 0.1 * t.sunI; U.uSnowLit.value.setRGB(lerp(t.zen[0] + t.hor[0], t.sun[0], 0.5) * a * (t.night > 0.5 ? 0.3 : 1.2), lerp(t.zen[1] + t.hor[1], t.sun[1], 0.5) * a * (t.night > 0.5 ? 0.35 : 1.2), lerp(t.zen[2] + t.hor[2], t.sun[2], 0.6) * a * (t.night > 0.5 ? 0.4 : 1.2));
-  G.lamp = t.night > 0.5 ? 1 : k === 'dusk' ? 0.45 : 0; G.city.setNight(t.night > 0.5 ? 1 : k === 'dusk' ? 0.55 : 0); G.window.color.setRGB(...(G.lamp ? [3.2, 1.5, 0.45] : [0.9, 0.5, 0.2])); if (game.world.arena) floodlit(); G.look = null; if (game.world.garage) { G.sunD = game.garage.light(game.scene, game.sun); G.look = game.garage.look; G.lamp = 0; } store.time = k; save(); $$('[data-time]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.time === k));
+  G.lamp = t.night > 0.5 ? 1 : k === 'dusk' ? 0.45 : 0; G.city.setNight(t.night > 0.5 ? 1 : k === 'dusk' ? 0.55 : 0); G.window.color.setRGB(...(G.lamp ? [3.2, 1.5, 0.45] : [0.9, 0.5, 0.2])); if (game.world.arena) floodlit(); G.look = null; if (game.world.garage) { G.sunD = game.garage.light(game.scene, game.sun); G.look = game.garage.look; G.lamp = 0; } game.spot.visible = G.lamp > 0; store.time = k; save(); $$('[data-time]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.time === k));
 }
 // The arena brings its own light after dark
 export function floodlit() { if (TIMES[game.time].night > 0.5) game.scene.environmentIntensity *= 4.5; else if (game.time === 'dusk') game.scene.environmentIntensity *= 1.4; }
@@ -106,7 +106,7 @@ export function frame(now, warm) {
   if (dt && !game.world.garage) ripples(dt); if (game.world.garage) game.garage.fill(game.carI); else if (game.world.arena) { game.demo.draw(dt); game.demo.hud(dt, game.cam, $); } else { G.props.update(game.clock); G.brk.update(dt, p.x, p.z); G.solids.update(); G.floes.update(p, game.clock, dt, G.rip); }
   game.car.M.tail.emissiveIntensity = ctl.brake || ctl.hand ? 6 : 1; game.car.M.head.emissiveIntensity = G.lamp ? 10 : 3.5;
   G.debris.update(dt, game.world); camera(dt || 0.0001, menu); game.spray.update(dt);
-  const fx2 = Math.sin(p.yaw), fz = Math.cos(p.yaw); game.spot.position.set(p.x + fx2 * 2, p.y + 0.75, p.z + fz * 2); game.spot.target.position.set(p.x + fx2 * 30, p.y - 1.2 + Math.sin(p.pitch) * 28, p.z + fz * 30); game.spot.intensity = G.lamp * 260;
+  const fx2 = Math.sin(p.yaw), fz = Math.cos(p.yaw); game.spot.position.set(p.x + fx2 * 1.2, p.y + 1.25, p.z + fz * 1.2); game.spot.target.position.set(p.x + fx2 * 24, p.y - 0.6 + Math.sin(p.pitch) * 23, p.z + fz * 24); game.spot.intensity = G.lamp * 170;
   blobs();
   if (open) { game.terrain.update(game.cam.position.x, game.cam.position.z, game.q.detail, warm ? 400 : 2); game.forest.update(game.cam.position.x, game.cam.position.z, warm); }
   // keep the shadow box ahead of the camera and snapped to whole texels so shadows do not shimmer

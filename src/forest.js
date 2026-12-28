@@ -30,6 +30,24 @@ function spruce() {
   const trunk = paint(new THREE.CylinderGeometry(0.05, 0.24, H, 6, 1, true).translate(0, H / 2, 0), 0xffffff);
   return [g, trunk];
 }
+// Scots pine: a long bare stem with orange bark towards the top and a few flat clouds of needles
+function pine() {
+  const r = rng(29), P = [], Nn = [], UV = [], C = [], I = [], T = [];
+  const quad = (x, y, z, a, len, w, rise) => {
+    const ca = Math.cos(a), sa = Math.sin(a), o = P.length / 3;
+    for (let k = 0; k <= 2; k++) for (const s of [-1, 1]) { const t = k / 2, d = t * len; P.push(x + ca * d - sa * s * w, y + rise * len * t - 0.3 * t * t * len - Math.abs(s) * 0.1 * w, z + sa * d + ca * s * w); UV.push(s * 0.5 + 0.5, t * 0.98 + 0.01); const n = new THREE.Vector3(ca * 0.45 - sa * s * 0.3, 0.85, sa * 0.45 + ca * s * 0.3).normalize(); Nn.push(n.x, n.y, n.z); const c = 0.62 + 0.38 * t; C.push(c * 1.02, c, c * 0.92); }
+    for (let k = 0; k < 2; k++) { const q = o + k * 2; I.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+  };
+  const tr = paint(new THREE.CylinderGeometry(0.09, 0.22, 9.6, 7, 4, true).translate(0, 4.8, 0), 0xffffff), tc = tr.attributes.color, tp = tr.attributes.position; for (let i = 0; i < tc.count; i++) { const k = Math.min(1, Math.max(0, (tp.getY(i) - 3) / 4)); tc.setXYZ(i, 1 + k * 0.9, 1 + k * 0.15, 1 - k * 0.35); } T.push(tr);
+  for (let i = 0; i < 9; i++) { const t = i / 8, a = i * 2.4 + r(), y = 5.2 + t * 4.2, l = 2.1 * (1 - t * 0.62) * (0.8 + r() * 0.4), e = new THREE.Vector3(Math.cos(a) * l, l * 0.34, Math.sin(a) * l); T.push(paint(new THREE.CylinderGeometry(0.025, 0.06, e.length(), 4, 1, true).translate(0, e.length() / 2, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), e.clone().normalize())).translate(0, y, 0), 0xffc79a)); const n = 7; for (let k = 0; k < n; k++) quad(e.x * (0.55 + 0.45 * r()), y + e.y * (0.7 + 0.5 * r()), e.z * (0.55 + 0.45 * r()), (k / n) * 6.283 + r() * 0.5, 1.15 + r() * 0.5, 0.55, 0.2 + r() * 0.3); }
+  for (let k = 0; k < 8; k++) quad(0, 9.3 + r() * 0.4, 0, k * 0.785 + r() * 0.3, 1.2, 0.55, 0.35);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
+  return [g, mergeGeometries(T)];
+}
+// Every tree gets its own width, green and load of snow from where it stands, the same up close and as a distant billboard
+const OWN = 'varying vec2 vOwn; vec2 own( vec2 p ){ return fract( sin( vec2( dot( p, vec2( 12.9898, 78.233 ) ), dot( p, vec2( 39.346, 11.135 ) ) ) ) * 43758.5453 ); }\n';
+const tone = `
+  { float sn = smoothstep( .16, .5, diffuseColor.g ), less = smoothstep( .35, 1., vOwn.x ) * .8; vec3 gr = diffuseColor.rgb * mix( vec3( .8, 1., 1.02 ), vec3( 1.35, 1.12, .78 ), vOwn.y ); diffuseColor.rgb = mix( gr, mix( diffuseColor.rgb, vec3( .035, .06, .038 ), less ), sn ); }`;
 function birch() {
   const r = rng(12), parts = [], up = new THREE.Vector3(0, 1, 0);
   const limb = (p, d, len, rad, depth) => {
@@ -59,23 +77,24 @@ export class Forest {
     this.w = world; this.last = new THREE.Vector2(1e9, 0); this.near = 110; this.far = 800;
     const leaf = patch(new THREE.MeshStandardMaterial({ map: T.bough, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 }), (s) => {
       backlit(s);
-      s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if( ! gl_FrontFacing ) diffuseColor.rgb *= vec3( .3, .36, .32 );')
+      s.vertexShader = OWN + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n #ifdef USE_INSTANCING\n vOwn = own( floor( instanceMatrix[3].xz * 8. ) / 8. ); transformed.xz *= .84 + .34 * vOwn.y;\n #endif');
+      s.fragmentShader = 'varying vec2 vOwn;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + tone + '\n if( ! gl_FrontFacing ) diffuseColor.rgb *= vec3( .3, .36, .32 );')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize( vNormal );'); // keep fluffy outward normals on both sides
     }, 'leaf');
-    const bark = patch(new THREE.MeshStandardMaterial({ map: T.bark.map, normalMap: T.bark.normalMap, roughness: 1 }), null, 'std');
+    const bark = patch(new THREE.MeshStandardMaterial({ vertexColors: true, map: T.bark.map, normalMap: T.bark.normalMap, roughness: 1 }), null, 'bark');
     const white = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, color: 0xd8d4d0 }), backlit, 'birch');
     const stone = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: T.rock.map, normalMap: T.rock.normalMap, roughnessMap: T.rock.orm, aoMap: T.rock.orm }), (s) => {
       s.vertexShader = 'varying float vUp;\n' + s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n vUp = ( mat3( instanceMatrix ) * objectNormal ).y / length( instanceMatrix[1].xyz );');
       s.fragmentShader = 'varying float vUp;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .86, .9, .96 ), smoothstep( .35, .62, vUp + ( diffuseColor.g - .2 ) ) );');
     }, 'stone');
-    this.near0 = 0; const [sg, st] = spruce(), bg = birch(), rg = rock();
+    this.near0 = 0; const [sg, st] = spruce(), bg = birch(), rg = rock(), [pg, pt] = pine();
     const inst = (g, m, n, cast = true) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.castShadow = cast; o.receiveShadow = true; o.count = 0; scene.add(o); return o; };
-    this.meshes = [[inst(sg, leaf, 1100), inst(st, bark, 1100)], [inst(bg, white, 420)], [inst(rg, stone, 500)]];
-    this.meshes[0][1].instanceMatrix = this.meshes[0][0].instanceMatrix;
-    this.caps = [1100, 420, 500];
+    this.meshes = [[inst(sg, leaf, 1100), inst(st, bark, 1100)], [inst(bg, white, 420)], [inst(rg, stone, 500)], [inst(pg, leaf, 500), inst(pt, bark, 500)]]; // the last is a second look for type 0
+    for (const k of [0, 3]) this.meshes[k][1].instanceMatrix = this.meshes[k][0].instanceMatrix;
+    this.caps = [1100, 420, 500, 500];
     // photograph the near trees for the distant billboards
-    this.imp = [this.impostor(renderer, scene, [[sg, leaf], [st, bark]], 12000), this.impostor(renderer, scene, [[bg, white]], 2500)];
-    for (const t of world.trees) if (t.type < 3) { t.c = Math.cos(t.rot) * t.s; t.n = Math.sin(t.rot) * t.s; }
+    this.imp = [this.impostor(renderer, scene, [[sg, leaf], [st, bark]], 12000), this.impostor(renderer, scene, [[bg, white]], 2500), null, this.impostor(renderer, scene, [[pg, leaf], [pt, bark]], 5000)];
+    const N = new Noise(31); for (const t of world.trees) if (t.type < 3) { t.c = Math.cos(t.rot) * t.s; t.n = Math.sin(t.rot) * t.s; t.look = t.type === 0 && N.fbm(t.x / 170, t.z / 170, 2) + N.n(t.x * 0.37, t.z * 0.37) * 0.35 > 0.12 ? 3 : t.type; } // pines grow in loose groups
   }
   impostor(renderer, scene, parts, max) {
     const W = 7.4, H = 11.2, rt = new THREE.WebGLRenderTarget(256, 384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
@@ -88,17 +107,17 @@ export class Forest {
     const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('ip', a); g.instanceCount = 0;
     const m = patch(new THREE.MeshStandardMaterial({ map: rt.texture, alphaTest: 0.36, roughness: 0.9 }), (sh) => {
       backlit(sh);
-      sh.vertexShader = 'attribute vec4 ip; varying float vH;\n' + sh.vertexShader
+      sh.vertexShader = OWN + 'attribute vec4 ip; varying float vH;\n' + sh.vertexShader
         .replace('#include <beginnormal_vertex>', 'vec3 toC = cameraPosition - ip.xyz; toC.y = 0.; toC = normalize( toC ); vec3 rt = vec3( toC.z, 0., - toC.x ); vH = position.y;\n vec3 objectNormal = normalize( rt * position.x * 1.7 + vec3( 0., .55, 0. ) + toC * .6 );')
-        .replace('#include <begin_vertex>', `float flip = fract( ip.x * 7.3 ) > .5 ? 1. : -1.; vec3 transformed = ip.xyz + ( rt * position.x * ${W.toFixed(1)} * flip + vec3( 0., position.y * ${(H + 0.65).toFixed(2)} , 0. ) ) * ip.w;`);
-      sh.fragmentShader = 'varying float vH;\n' + sh.fragmentShader.replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .45 + .55 * vH; reflectedLight.directDiffuse *= .55 + .45 * vH;');
+        .replace('#include <begin_vertex>', `vOwn = own( floor( ip.xz * 8. ) / 8. ); float flip = fract( ip.x * 7.3 ) > .5 ? 1. : -1.; vec3 transformed = ip.xyz + ( rt * position.x * ${W.toFixed(1)} * flip * ( .84 + .34 * vOwn.y ) + vec3( 0., position.y * ${(H + 0.65).toFixed(2)} , 0. ) ) * ip.w;`);
+      sh.fragmentShader = 'varying float vH; varying vec2 vOwn;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>' + tone).replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .45 + .55 * vH; reflectedLight.directDiffuse *= .55 + .45 * vH;');
     }, 'imp');
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; scene.add(mesh); mesh.userData.max = max; return mesh;
   }
   update(x, z, force) {
     if (!force && Math.hypot(x - this.last.x, z - this.last.y) < 9) return;
     this.last.set(x, z);
-    const w = this.w, B = w.BN, R = this.far, n2 = this.near * this.near, r2 = 260 * 260, f2 = R * R, c = [0, 0, 0], fc = [0, 0];
+    const w = this.w, B = w.BN, R = this.far, n2 = this.near * this.near, r2 = 260 * 260, f2 = R * R, c = [0, 0, 0, 0], fc = [0, 0, 0, 0];
     const i0 = Math.max(0, Math.floor((x + HALF - R) / 64)), i1 = Math.min(B - 1, Math.floor((x + HALF + R) / 64)), j0 = Math.max(0, Math.floor((z + HALF - R) / 64)), j1 = Math.min(B - 1, Math.floor((z + HALF + R) / 64));
     // walk outward from the centre ring by ring so the closest trees win when a buffer fills up
     const ci = Math.floor((x + HALF) / 64), cj = Math.floor((z + HALF) / 64), rings = Math.ceil(R / 64) + 1;
@@ -107,17 +126,17 @@ export class Forest {
       for (const id of w.buckets[j * B + i]) {
         const t = w.trees[id]; if (t.type > 2) continue;
         const dx = t.x - x, dz = t.z - z, d = dx * dx + dz * dz;
-        if ((d < n2 || (t.type === 2 && d < r2)) && c[t.type] < this.caps[t.type]) {
-          const m = this.meshes[t.type][0].instanceMatrix.array, o = c[t.type]++ * 16;
+        const L = t.look; if ((d < n2 || (L === 2 && d < r2)) && c[L] < this.caps[L]) {
+          const m = this.meshes[L][0].instanceMatrix.array, o = c[L]++ * 16;
           m[o] = t.c; m[o + 1] = 0; m[o + 2] = -t.n; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = t.s; m[o + 6] = 0; m[o + 7] = 0; m[o + 8] = t.n; m[o + 9] = 0; m[o + 10] = t.c; m[o + 11] = 0; m[o + 12] = t.x; m[o + 13] = t.y; m[o + 14] = t.z; m[o + 15] = 1;
         } else if (t.type < 2 && d < f2 && (d < f2 * 0.3 || t.q < 0.6)) {
-          const im = this.imp[t.type]; if (fc[t.type] >= im.userData.max) continue;
-          const a = im.geometry.attributes.ip.array, o = fc[t.type]++ * 4; a[o] = t.x; a[o + 1] = t.y; a[o + 2] = t.z; a[o + 3] = t.s * (d > f2 * 0.3 ? 1.12 : 1);
+          const im = this.imp[L]; if (fc[L] >= im.userData.max) continue;
+          const a = im.geometry.attributes.ip.array, o = fc[L]++ * 4; a[o] = t.x; a[o + 1] = t.y; a[o + 2] = t.z; a[o + 3] = t.s * (d > f2 * 0.3 ? 1.12 : 1);
         }
       }
     }
     this.meshes.forEach((ms, k) => ms.forEach((m) => { m.count = c[k]; m.instanceMatrix.needsUpdate = true; }));
-    this.imp.forEach((m, k) => { m.geometry.instanceCount = fc[k]; const a = m.geometry.attributes.ip; a.clearUpdateRanges(); a.addUpdateRange(0, fc[k] * 4); a.needsUpdate = true; });
+    this.imp.forEach((m, k) => { if (!m) return; m.geometry.instanceCount = fc[k]; const a = m.geometry.attributes.ip; a.clearUpdateRanges(); a.addUpdateRange(0, fc[k] * 4); a.needsUpdate = true; });
   }
 }
 

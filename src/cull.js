@@ -29,7 +29,8 @@ export class Cull {
         if (d2 > n2) { const d = Math.sqrt(d2), sc = Math.max(Math.abs(A[a]) + Math.abs(A[a + 2]), Math.abs(A[a + 5]), Math.abs(A[a + 8]) + Math.abs(A[a + 10])), R = e.r * sc; if (d > R * e.see + this.near || (!all && x * dx + z * dz < d * k - R)) continue; }
         for (let j = 0, b = w * 16; j < 16; j++) B[b + j] = A[a + j]; if (C) for (let j = 0; j < 3; j++) C[w * 3 + j] = tint[i * 3 + j]; w++;
       }
-      o.count = w; const m = o.instanceMatrix; m.clearUpdateRanges(); m.addUpdateRange(0, w * 16); m.needsUpdate = true; if (C) { const q = o.instanceColor; q.clearUpdateRanges(); q.addUpdateRange(0, w * 3); q.needsUpdate = true; }
+      o.count = w; o.layers.mask = w ? 1 : 0; // nothing in view: skip its draw call
+      const m = o.instanceMatrix; m.clearUpdateRanges(); m.addUpdateRange(0, w * 16); m.needsUpdate = true; if (C) { const q = o.instanceColor; q.clearUpdateRanges(); q.addUpdateRange(0, w * 3); q.needsUpdate = true; }
     }
   }
 }

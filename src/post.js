@@ -13,7 +13,7 @@ export class Post {
       varying vec2 vUv; uniform sampler2D tD, tS; uniform mat4 iVP, sM; uniform vec3 cam, sunD, lp, ld; uniform vec4 P; uniform vec2 px; uniform float time, uAO, uVol, lampI; uniform float hasS;
       float lin( float d ){ return P.x * P.y / ( P.y - d * ( P.y - P.x ) ); }
       vec3 vp( vec2 u ){ float z = lin( texture2D( tD, u ).r ); return vec3( ( u * 2. - 1. ) * P.zw * z, - z ); }
-      float ign( vec2 p ){ return fract( 52.9829189 * fract( dot( p, vec2( .06711056, .00583715 ) ) ) ); }
+      float ign( vec2 p ){ vec2 q = mod( floor( p ), 4. ), a = mod( q, 2. ), b = floor( q * .5 ); return ( ( 2. * a.x + 3. * a.y - 4. * a.x * a.y ) * 4. + 2. * b.x + 3. * b.y - 4. * b.x * b.y + .5 ) / 16.; } // 4 x 4 pattern: the blur below averages exactly one tile, so none of it is left
       void main(){
         float d = texture2D( tD, vUv ).r, z = lin( d ), n0 = ign( gl_FragCoord.xy ); float ao = 1.;
         if( uAO > .5 && z < 160. ){
@@ -40,27 +40,29 @@ export class Post {
         gl_FragColor = vec4( ao, sun * .004, lamp * lampI, min( z, 6e4 ) );
       }`, { tD: v(null), tS: v(null), iVP: v(new THREE.Matrix4()), sM: v(new THREE.Matrix4()), cam: v(new THREE.Vector3()), sunD: v(new THREE.Vector3()), lp: v(new THREE.Vector3()), ld: v(new THREE.Vector3()), P: v(new THREE.Vector4()), px: v(new THREE.Vector2()), time: v(0), uAO: v(1), uVol: v(1), lampI: v(0), hasS: v(0) }, { AO_N: q.ao, VOL_N: q.vol });
     this.blur = M(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; void main(){ vec4 c = texture2D( t, vUv ); vec3 s = c.rgb; float w = 1.;
-      for( int y = -2; y <= 1; y ++ ) for( int x = -2; x <= 1; x ++ ){ vec4 k = texture2D( t, vUv + ( vec2( float( x ), float( y ) ) + .5 ) * px * 1.5 ); float g = max( 0., 1. - abs( k.a - c.a ) / ( c.a * .06 + .12 ) ); s += k.rgb * g; w += g; }
+      for( int y = -2; y <= 1; y ++ ) for( int x = -2; x <= 1; x ++ ){ vec4 k = texture2D( t, vUv + vec2( float( x ), float( y ) ) * px ); float g = max( 0., 1. - abs( k.a - c.a ) / ( c.a * .06 + .12 ) ); s += k.rgb * g; w += g; }
       gl_FragColor = vec4( s / w, c.a ); }`, { t: v(null), px: v(new THREE.Vector2()) });
     this.down = M(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float th; void main(){ vec3 c = vec3( 0. ); for( int i = 0; i < 4; i ++ ){ vec2 o = vec2( i == 0 || i == 2 ? -1. : 1., i < 2 ? -1. : 1. ); c += min( texture2D( t, vUv + o * px ).rgb, vec3( 24. ) ); } c *= .25;
       float l = max( c.r, max( c.g, c.b ) ); gl_FragColor = vec4( c * ( th > 0. ? smoothstep( th, th * 2.4, l ) : 1. ), 1. ); }`, { t: v(null), px: v(new THREE.Vector2()), th: v(0) });
     this.up = M(`varying vec2 vUv; uniform sampler2D t, t2; uniform vec2 px; void main(){ vec3 c = texture2D( t2, vUv ).rgb, s = vec3( 0. ); for( int y = -1; y <= 1; y ++ ) for( int x = -1; x <= 1; x ++ ) s += texture2D( t, vUv + vec2( float( x ), float( y ) ) * px ).rgb; gl_FragColor = vec4( c * .55 + s / 9. * .75, 1. ); }`, { t: v(null), t2: v(null), px: v(new THREE.Vector2()) });
     this.comp = M(`varying vec2 vUv; uniform sampler2D tC, tF, tB, tD; uniform mat4 iVP, pVP; uniform vec3 sunC, lift, gam, gain; uniform float ex, sat, con, uBlur, uGrade, vol, str, bl, hurt; uniform vec2 res;
       float ign( vec2 p ){ return fract( 52.9829189 * fract( dot( p, vec2( .06711056, .00583715 ) ) ) ); }
-      vec3 aces( vec3 x ){ return clamp( ( x * ( 2.51 * x + .03 ) ) / ( x * ( 2.43 * x + .59 ) + .14 ), 0., 1. ); }
+      vec3 aces( vec3 x ){ // film curve that lets very bright colours fade towards white instead of turning neon
+        x = vec3( dot( x, vec3( .59719, .35458, .04823 ) ), dot( x, vec3( .076, .90834, .01566 ) ), dot( x, vec3( .0284, .13383, .83777 ) ) ) * 1.55; x = ( x * ( x + .0245786 ) - .000090537 ) / ( x * ( .983729 * x + .432951 ) + .238081 );
+        return clamp( vec3( dot( x, vec3( 1.60475, -.53108, -.07367 ) ), dot( x, vec3( -.10208, 1.10813, -.00605 ) ), dot( x, vec3( -.00327, -.07276, 1.07602 ) ) ), 0., 1. ); }
       void main(){
         vec4 c0 = texture2D( tC, vUv ); vec3 c = c0.rgb; float n = ign( gl_FragCoord.xy );
         if( uBlur > .5 && c0.a > .5 ){ // blur along each pixel's motion since the last frame; the player's car (alpha 0) stays sharp
           vec4 h = iVP * vec4( vUv * 2. - 1., texture2D( tD, vUv ).r * 2. - 1., 1. ); vec4 p = pVP * vec4( h.xyz / h.w, 1. );
-          vec2 vel = ( vUv - ( p.xy / p.w * .5 + .5 ) ) * str; float l = length( vel ); vel *= min( 1., .055 / max( l, 1e-5 ) );
+          vec2 vel = ( vUv - ( p.xy / p.w * .5 + .5 ) ) * str; float l = length( vel ); vel *= min( 1., .03 / max( l, 1e-5 ) );
           if( l > .0008 ){ float w = 1.; for( int i = 0; i < MB_N; i ++ ){ float t = ( float( i ) + n ) / float( MB_N ) - .5; vec4 s = texture2D( tC, vUv + vel * t ); float k = step( .5, s.a ); c += min( s.rgb, vec3( 30. ) ) * k; w += k; } c /= w; }
         }
         vec4 f = texture2D( tF, vUv ); c *= mix( 1., f.r, .85 );
         c = c + sunC * f.g * vol + vec3( .8, .9, 1. ) * f.b; c += texture2D( tB, vUv ).rgb * bl;
         c = aces( c * ex ); c = pow( c, vec3( 1. / 2.2 ) );
         if( uGrade > .5 ){ c = pow( max( c * gain + lift * ( 1. - c ), 0. ), 1. / gam ); c = ( c - .5 ) * con + .5; float l = dot( c, vec3( .2126, .7152, .0722 ) ); c = mix( vec3( l ), c, sat );
-          c += mix( vec3( -.012, .004, .022 ), vec3( .018, .006, -.014 ), smoothstep( .15, .8, l ) ); }
-        vec2 q = vUv - .5; c *= 1. - dot( q, q ) * ( .5 + hurt ); 
+          c += mix( vec3( -.004, .001, .008 ), vec3( .008, .003, -.006 ), smoothstep( .15, .8, l ) ); }
+        vec2 q = vUv - .5; c *= 1. - dot( q, q ) * ( .34 + hurt ); 
         gl_FragColor = vec4( c + ( n - .5 ) / 160., 1. );
       }`, { tC: v(null), tF: v(null), tB: v(null), tD: v(null), iVP: v(new THREE.Matrix4()), pVP: v(new THREE.Matrix4()), sunC: v(new THREE.Vector3()), lift: v(new THREE.Vector3()), gam: v(new THREE.Vector3(1, 1, 1)), gain: v(new THREE.Vector3(1, 1, 1)), ex: v(1), sat: v(1), con: v(1), uBlur: v(1), uGrade: v(1), vol: v(1), str: v(1), bl: v(0.09), hurt: v(0), res: v(new THREE.Vector2()) }, { MB_N: q.mb });
     this.aa = M(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; float L( vec3 c ){ return dot( c, vec3( .299, .587, .114 ) ); }
@@ -68,7 +70,7 @@ export class Post {
         float lm = L( m ), la = L( a ), lb = L( b ), lc = L( c ), ld = L( d ), lo = min( lm, min( min( la, lb ), min( lc, ld ) ) ), hi = max( lm, max( max( la, lb ), max( lc, ld ) ) );
         vec2 g = vec2( - ( ( la + lb ) - ( lc + ld ) ), ( la + lc ) - ( lb + ld ) ); float r = max( ( la + lb + lc + ld ) * .03, .008 ); g = clamp( g / ( min( abs( g.x ), abs( g.y ) ) + r ), -7., 7. ) * px;
         vec3 A = .5 * ( texture2D( t, vUv - g / 6. ).rgb + texture2D( t, vUv + g / 6. ).rgb ), B = A * .5 + .25 * ( texture2D( t, vUv - g * .5 ).rgb + texture2D( t, vUv + g * .5 ).rgb ); float lB = L( B );
-        vec3 o = lB < lo || lB > hi ? A : B; if( hi - lo < .04 ) o = m + ( m - ( a + b + c + d ) * .25 ) * .5; gl_FragColor = vec4( o, 1. ); }`, { t: v(null), px: v(new THREE.Vector2()) });
+        vec3 o = lB < lo || lB > hi ? A : B; if( hi - lo < .05 ) o = m + ( m - ( a + b + c + d ) * .25 ) * .6; gl_FragColor = vec4( o, 1. ); }`, { t: v(null), px: v(new THREE.Vector2()) });
   }
   resize(w, h, samples) {
     w = Math.max(16, w | 0); h = Math.max(16, h | 0); this.w = w; this.h = h; for (const k of ['main', 'f1', 'f2', 'ldr', 'b0', 'b1', 'b2', 'b3', 'u2', 'u1', 'u0']) this[k] && this[k].dispose();
@@ -92,7 +94,7 @@ export class Post {
     }
     c.tC.value = this.main.texture; c.tF.value = this.f2.texture; c.tB.value = this.u0.texture; c.tD.value = this.main.depthTexture; c.iVP.value.copy(f.iVP.value); c.pVP.value.copy(this.prev);
     c.sunC.value.fromArray(t.sun).multiplyScalar(t.sunI); c.vol.value = o.vol ? t.vol : 0; c.ex.value = t.exp; c.lift.value.fromArray(t.grade.lift); c.gam.value.fromArray(t.grade.gamma); c.gain.value.fromArray(t.grade.gain); c.sat.value = t.grade.sat; c.con.value = t.grade.con;
-    c.uBlur.value = o.blur; c.uGrade.value = o.grade; c.bl.value = o.bloom ? 0.16 : 0; c.str.value = Math.min(1.6, 0.017 / Math.max(info.dt, 0.006)); c.hurt.value = info.speed * 0.5;
+    c.uBlur.value = o.blur; c.uGrade.value = o.grade; c.bl.value = o.bloom ? 0.16 : 0; c.str.value = Math.min(1, 0.0105 / Math.max(info.dt, 0.006)); c.hurt.value = info.speed * 0.3;
     this.pass(this.comp, this.ldr); this.aa.uniforms.t.value = this.ldr.texture; this.aa.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.aa, null); this.prev.copy(this.vp);
   }
 }

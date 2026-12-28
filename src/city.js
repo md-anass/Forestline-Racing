@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CITY } from './world.js';
 import { patch } from './shared.js';
+import { grain } from './terrain.js';
 import { rng } from './noise.js';
 const tint = (g, c) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 
@@ -17,13 +18,13 @@ export class City {
       s.fragmentShader = `uniform float uNight; varying vec3 vL, vNl, vWp; flat varying float vK; flat varying vec3 vSz; float gR, gM; vec3 gE, gN;
         float hh( vec2 p ){ return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
         float vn( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( hh( i ), hh( i + vec2( 1., 0. ) ), f.x ), mix( hh( i + vec2( 0., 1. ) ), hh( i + 1. ), f.x ), f.y ); }
-        vec3 pal( float h ){ return h < .17 ? vec3( .36, .05, .04 ) : h < .34 ? vec3( .04, .12, .2 ) : h < .5 ? vec3( .05, .16, .1 ) : h < .67 ? vec3( .5, .33, .08 ) : h < .84 ? vec3( .07, .07, .08 ) : vec3( .55, .52, .46 ); }
+        vec3 pal( float h ){ return h < .17 ? vec3( .36, .05, .04 ) : h < .34 ? vec3( .04, .12, .2 ) : h < .5 ? vec3( .09, .13, .1 ) : h < .67 ? vec3( .4, .29, .12 ) : h < .84 ? vec3( .07, .07, .08 ) : vec3( .55, .52, .46 ); }
         // Interior mapping: follow the view ray into a box-shaped room behind the glass. p: point on the glass in metres, sl: ray slope, R: room size
         vec3 room( vec2 p, vec2 sl, vec3 R, vec2 id, float on, vec3 warm, float shop ){
           vec2 t2 = vec2( sl.x > 0. ? R.x - p.x : p.x, sl.y > 0. ? R.y - p.y : p.y ) / max( abs( sl ), vec2( 1e-3 ) ); float t = min( min( t2.x, t2.y ), R.z ); vec3 h = vec3( p + sl * t, t ); float r1 = hh( id + 3.1 ), r2 = hh( id + 8.6 ); vec3 c, tone = mix( vec3( .62, .56, .48 ), pal( r1 ) + .22, r2 * .6 );
           if( t >= R.z ){ c = tone; vec2 q = h.xy / R.xy; c = mix( c, vec3( .16, .11, .07 ), step( abs( q.x - r1 ), .13 ) * step( q.y, .66 ) ); c = mix( c, pal( r2 ) + .1, step( abs( q.x - fract( r1 + .45 ) ), .12 ) * step( abs( q.y - .6 ), .12 ) ); }
           else if( t2.y <= t2.x ){ if( sl.y > 0. ){ c = vec3( .7 ); vec2 q = abs( h.xz / R.xz - .5 ); c += on * 5. * step( q.x, .22 ) * step( abs( fract( h.z / 1.6 ) - .5 ), .1 ); } else c = mix( vec3( .2, .13, .08 ), vec3( .2 ), r2 ); } else c = tone * .8;
-          float dz = shop > .5 ? 1.1 : 2.2; if( t > dz ){ vec2 q = p + sl * dz; vec2 g = floor( q / vec2( .42, .5 ) ); if( q.y < ( shop > .5 ? 1.9 : 1.2 ) && hh( g + id * 7. ) > ( shop > .5 ? .35 : .62 ) ){ vec2 e = abs( fract( q / vec2( .42, .5 ) ) - .5 ); if( max( e.x, e.y ) < .42 ){ c = pal( hh( g + id ) ) * 1.5 + .06; h.z = dz; } } }
+          float dz = shop > .5 ? 1.1 : 2.2; if( t > dz ){ vec2 q = p + sl * dz; vec2 g = floor( q / vec2( .42, .5 ) ); if( q.y < ( shop > .5 ? 1.9 : 1.2 ) && hh( g + id * 7. ) > ( shop > .5 ? .35 : .62 ) ){ vec2 e = abs( fract( q / vec2( .42, .5 ) ) - .5 ); if( max( e.x, e.y ) < .42 ){ c = mix( vec3( .2, .17, .14 ), pal( hh( g + id ) ), .55 ) * 1.2 + .05; h.z = dz; } } }
           float day = ( 1. - uNight ) * .3 * exp( -h.z * .42 ); return c * ( day + on * warm * mix( .2, shop > .5 ? .62 : .85, uNight ) * mix( 1., .5, h.z / R.z ) + .006 ); }\n` + s.fragmentShader
         .replace('#include <map_fragment>', `
           gE = vec3( 0. ); gR = .88; gM = 0.; gN = vNl; float k1 = fract( vK * 7.13 ), k2 = fract( vK * 3.77 ), k3 = fract( vK * 17.31 ); bool brick = k1 < .25 || ( k1 > .72 && k1 < .88 ), tower = k1 > .5 && k1 < .72;
@@ -36,6 +37,7 @@ export class City {
             vec2 w2 = vec2( u + side * 3.3, y ); float grime = vn( vec2( u * 1.7 + fid, y * .16 + vK * 9. ) ) * .6 + vn( w2 * .55 + vK * 31. ) * .4; vec3 wc = wall;
             if( brick ){ vec2 b = w2 / vec2( .46, .16 ); b.x += .5 * mod( floor( b.y ), 2. ); vec2 bi = floor( b ), bf = fract( b ); float m = smoothstep( .0, .05, bf.x ) * smoothstep( 1., .95, bf.x ) * smoothstep( .0, .13, bf.y ) * smoothstep( 1., .87, bf.y ); wc = mix( wall, mix( wall * 1.5 + .06, wall * ( .62 + .75 * hh( bi ) ), m ), fine ); gN = normalize( vNl + fine * .5 * ( ( 1. - m ) * ( Tu * ( bf.x < .5 ? -1. : 1. ) * step( min( bf.x, 1. - bf.x ), .05 ) + vec3( 0., bf.y < .5 ? -1. : 1., 0. ) * step( min( bf.y, 1. - bf.y ), .13 ) ) ) ); }
             else { vec2 g = vec2( ( u + W * .5 ) / cw, ( y - 4.2 ) / 1.65 ), e = abs( fract( g + .5 ) - .5 ) * vec2( cw, 1.65 ); wc = wall * ( .9 + .16 * vn( w2 * 5. ) ) * ( 1. - .5 * fine * smoothstep( .022, .008, min( e.x, e.y ) ) ) * ( .93 + .14 * hh( floor( g + .5 ) + fid ) ); }
+            wc *= mix( vec3( 1. ), vec3( .8 + .4 * fract( vK * 5.3 ), .86 + .22 * fract( vK * 11.9 ), .8 + .38 * fract( vK * 23.7 ) ), .6 ); // no two blocks quite the same colour
             wc *= .72 + .5 * grime; wc *= mix( .6, 1., smoothstep( 0., 1.6, y + grime ) );
             vec2 c, id, p, lo, hi, cell; float dep, rz; vec3 warm;
             if( shop ){ cell = vec2( 6., 4.2 ); c = vec2( u / 6., y / 4.2 ); lo = vec2( .4, .55 ); hi = vec2( 5.6, 3.05 ); dep = .3; rz = 5.5; }
@@ -73,15 +75,15 @@ export class City {
       if (brick) for (const s of [-1, 1]) for (const t of [-1, 1]) R.push([cx + s * (w / 2 - 0.2), b.y + 4.2, cz + t * (d / 2 - 0.2), 0.6, b.h - 5, 0.6, stone]); R.push([b.x0 + 3.4, top, b.z0 + 3, 2.6, 2.5, 3.2, stone], [b.x0 + 3.4, top + 2.5, b.z0 + 3, 2.9, 0.16, 3.5, 0xe6edf4]);
     }
     const rel = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), null, 'std'), R.length); R.forEach((e, i) => { rel.setMatrixAt(i, m4.compose(P.set(e[0], e[1], e[2]), q, S.set(e[3], e[4], e[5]))); rel.setColorAt(i, C2.set(e[6])); }); rel.castShadow = rel.receiveShadow = true; rel.computeBoundingSphere(); scene.add(rel);
-    this.ground(scene, photo || T); this.lamps(scene, world, T); this.wheel(scene); this.ramps(scene, world); this.tunnel(scene, world);
+    this.ground(scene, photo || T, T); this.lamps(scene, world, T); this.wheel(scene); this.ramps(scene, world); this.tunnel(scene, world);
   }
-  ground(scene, T) {
+  ground(scene, T, all) {
     const n = 1024, C = CITY.pitch, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), r = rng(8), k = n / C, st = CITY.street * k, sw = 3 * k;
     g.fillStyle = '#c3cad2'; g.fillRect(0, 0, n, n); // snowy courtyards
     for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${150 + r() * 90},${158 + r() * 88},${168 + r() * 84},.25)`; g.beginPath(); g.ellipse(r() * n, r() * n, 4 + r() * 26, 4 + r() * 18, r() * 3, 0, 7); g.fill(); }
     const cross = (w, f) => { g.fillStyle = f; g.fillRect(0, 0, w, n); g.fillRect(n - w, 0, w, n); g.fillRect(0, 0, n, w); g.fillRect(0, n - w, n, w); };
     cross(st + sw, '#7f858b'); g.strokeStyle = 'rgba(60,64,70,.5)'; g.lineWidth = 1; for (let i = 0; i < n; i += k * 1.5) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, st + sw); g.moveTo(i, n); g.lineTo(i, n - st - sw); g.moveTo(0, i); g.lineTo(st + sw, i); g.moveTo(n, i); g.lineTo(n - st - sw, i); g.stroke(); }
-    cross(st + 4, '#d9dfe6'); cross(st - 3, '#34373c');
+    cross(st + 4, '#d9dfe6'); cross(st - 3, '#4a4d52');
     for (let i = 0; i < 5200; i++) { const a = r() * n, b = r() * (st - 4), e = r() < 0.5 ? b : n - b, l = r(); g.fillStyle = `rgba(${l > 0.8 ? '200,210,220' : '20,22,26'},${0.05 + r() * 0.12})`; const w = 1 + r() * 9; r() < 0.5 ? g.fillRect(a, e, w * 3, w * 0.7) : g.fillRect(e, a, w * 0.7, w * 3); }
     g.fillStyle = '#d8d4c4'; for (let i = st * 1.9; i < n - st * 1.9; i += k * 6) for (const e of [0, n - 2]) { g.fillRect(i, e, k * 3, 2); g.fillRect(e, i, 2, k * 3); }
     for (let i = -st + k; i < st - k; i += k * 1.3) for (const e of [st + 6, n - st - 6 - k * 2.6]) { const j = (i + n) % n; g.fillRect(j, e, k * 0.65, k * 2.6); g.fillRect(e, j, k * 2.6, k * 0.65); }
@@ -89,7 +91,12 @@ export class City {
     const src = T.asphalt || T.road, nm = src.normalMap.clone(); nm.wrapS = nm.wrapT = THREE.RepeatWrapping; nm.repeat.set(18, 18); nm.needsUpdate = true;
     const w = CITY.x1 - CITY.x0, d = CITY.z1 - CITY.z0, p = new THREE.PlaneGeometry(w, d, 12, 10).rotateX(-Math.PI / 2).translate((CITY.x0 + CITY.x1) / 2, CITY.h, (CITY.z0 + CITY.z1) / 2), uv = p.attributes.uv, ps = p.attributes.position;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (ps.getX(i) - CITY.gx) / C, (ps.getZ(i) - CITY.gz) / C);
-    const m = new THREE.Mesh(p, patch(new THREE.MeshStandardMaterial({ map: t, normalMap: nm, roughness: 0.72, normalScale: new THREE.Vector2(0.7, 0.7) }), null, 'std')); m.receiveShadow = true; scene.add(m);
+    const m = new THREE.Mesh(p, patch(new THREE.MeshStandardMaterial({ map: t, normalMap: nm, roughness: 0.72, normalScale: new THREE.Vector2(0.7, 0.7) }), (s) => {
+      grain(all)(s); s.fragmentShader = 'uniform sampler2D tGr, tMa; varying vec3 vRW; float gWet;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        vec4 ma = texture2D( tMa, vRW.xz * .021 ), mb = texture2D( tMa, vRW.zx * .0061 ); float rd = length( vViewPosition ), street = smoothstep( .2, .09, diffuseColor.g ), snow = smoothstep( .45, .6, diffuseColor.g );
+        gWet = street * smoothstep( .47, .66, mb.x + ( ma.x - .5 ) * .7 ); diffuseColor.rgb *= mix( 1., .72 + .62 * ma.w * mb.w, 1. - snow * .6 ) * ( 1. - .32 * gWet );
+        if( rd < 42. ){ vec4 gr = texture2D( tGr, vRW.xz * .38 ); diffuseColor.rgb *= mix( 1., .5 + .68 * gr.w + ( gr.x - .5 ) * .5, smoothstep( 42., 10., rd ) * ( 1. - snow * .8 ) ); }`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix( roughnessFactor, .2, gWet * .85 );'); }, 'street')); m.receiveShadow = true; scene.add(m);
   }
   lamps(scene, world, T) {
     const pole = mergeGeometries([new THREE.CylinderGeometry(0.07, 0.11, 7, 6).translate(0, 3.5, 0), new THREE.BoxGeometry(0.09, 0.09, 2.2).translate(0, 7, 1), new THREE.BoxGeometry(0.34, 0.1, 0.8).translate(0, 7, 2.1)].map((g) => g.toNonIndexed())), L = world.lamps, n = L.length, m = new THREE.Matrix4(), v = new THREE.Vector3();

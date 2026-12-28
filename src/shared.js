@@ -3,13 +3,43 @@ import * as THREE from 'three';
 export const U = {
   uTime: { value: 0 }, uSSS: { value: 1 }, uNrm: { value: 1 }, uRefl: { value: 1 }, uSoft: { value: 1 },
   tRefl: { value: null }, tRip: { value: null }, uRip: { value: new THREE.Vector4( 0, 0, 1, 0 ) }, tDyn: { value: null }, uDyn: { value: 0 }, uReflM: { value: new THREE.Matrix4() }, uSnowLit: { value: new THREE.Color(1, 1, 1) },
+  uFogS: { value: new THREE.Vector4(0, 1, 0, 0) }, uFogSun: { value: new THREE.Color() }, uFogUp: { value: new THREE.Color() },
 };
 
+// Air with depth: mist lies low over lakes and valleys and thins out with height, distant ground takes the colour of the
+// sky behind it, and the haze glows towards the sun. Materials without these uniforms get zeros, which means plain fog.
+export function installAir() {
+  const C = THREE.ShaderChunk;
+  C.fog_pars_vertex = '#ifdef USE_FOG\n varying vec3 vFogDir;\n#endif';
+  C.fog_vertex = '#ifdef USE_FOG\n vFogDir = ( vec4( mvPosition.xyz, 0. ) * viewMatrix ).xyz;\n#endif';
+  C.fog_pars_fragment = `#ifdef USE_FOG
+    uniform vec3 fogColor, uFogSun, uFogUp; uniform vec4 uFogS; uniform float fogDensity; varying vec3 vFogDir;
+  #endif`;
+  C.fog_fragment = `#ifdef USE_FOG
+    { float fd = length( vFogDir ), od = fogDensity * fd; vec3 fv = vFogDir / fd, fc = fogColor;
+      if( uFogS.w > 0. ){ float hk = vFogDir.y * .014, hz = exp( - .014 * max( cameraPosition.y, 0. ) ) * ( abs( hk ) < .001 ? 1. : ( 1. - exp( - clamp( hk, -6., 60. ) ) ) / hk );
+        od = od * od * ( .5 + .5 * min( hz, 1.6 ) ) + od * uFogS.w * min( hz, 1.6 ); float s = max( dot( fv, uFogS.xyz ), 0. );
+        fc = mix( fc, uFogUp, smoothstep( -.02, .3, fv.y ) * .7 ); fc = mix( fc, uFogSun, s * s * s * s * .55 ); } else od *= od;
+      gl_FragColor.rgb = mix( gl_FragColor.rgb, fc, 1. - exp( - od ) ); }
+  #endif`;
+}
+
 // Percentage-closer soft shadows: a blocker search widens the penumbra with distance from the caster.
-export function installSoftShadows(taps) {
+export function installSoftShadows(taps, soft = true) {
   const key = 'shadowmap_pars_fragment', src = THREE.ShaderChunk[key];
   const a = src.indexOf('float getShadow('), b = src.indexOf('vec2 cubeToUV');
   if (a < 0 || b < 0) throw new Error('three.js shadow chunk changed');
+  const clean = `
+  uniform float uSoft;
+  float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+    vec3 c = shadowCoord.xyz / shadowCoord.w; c.z += shadowBias; vec2 e = min( c.xy, 1.0 - c.xy ); if ( min( e.x, e.y ) <= 0.0 || c.z > 1.0 ) return 1.0;
+    vec2 px = 1.0 / shadowMapSize, t = c.xy * shadowMapSize - 0.5, f = fract( t ), b = ( floor( t ) + 0.5 ) * px;
+    #define SH( X, Y ) texture2DCompare( shadowMap, b + vec2( X, Y ) * px, c.z )
+    vec3 r0 = vec3( SH( -1., -1. ) * ( 1. - f.x ) + SH( 0., -1. ) + SH( 1., -1. ) * f.x, SH( -1., 0. ) * ( 1. - f.x ) + SH( 0., 0. ) + SH( 1., 0. ) * f.x, SH( -1., 1. ) * ( 1. - f.x ) + SH( 0., 1. ) + SH( 1., 1. ) * f.x );
+    return mix( 1.0, dot( r0, vec3( 1. - f.y, 1., f.y ) ) * .25, smoothstep( 0.0, 0.08, min( e.x, e.y ) ) );
+  }
+  `; // nine even samples: a clean edge without the grain that a few random ones leave
+  if (!soft) { THREE.ShaderChunk[key] = src.slice(0, a) + clean + src.slice(b); return; }
   THREE.ShaderChunk[key] = src.slice(0, a).replace('unpackRGBAToDepth( texture2D( depths, uv ) )', 'unpackRGBAToDepth( textureLod( depths, uv, 0. ) )') + `
   uniform float uSoft;
   float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
