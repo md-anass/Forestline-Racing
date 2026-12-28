@@ -1,7 +1,13 @@
 // Runs opponents and traffic through the real world without a browser and checks how they drive. Run: npm run test:ai
-// A part can be run alone: node tests/drivers.mjs loop | forest | city | ice | traffic | recovery | basics
+// A part can be run alone: node tests/drivers.mjs loop | forest | city | ice | basics | recovery | obstacles | traffic | levels. Without a part all of them run, four at a time.
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { ai, looks, World, DT, contact, derive } from './cars.mjs';
 const { Pilot, env, signal, stopsOf, speeds, racing, shape, LEVELS } = ai, world = new World(); world.scatter(); const only = process.argv.slice(2), want = (k) => !only.length || only.includes(k); let bad = 0;
+if (!only.length) {
+  const L = ['loop', 'city', 'ice', 'levels', 'traffic', 'forest', 'recovery', 'obstacles', 'basics'], run = (k) => new Promise((done) => { let out = ''; const c = spawn(process.execPath, [fileURLToPath(import.meta.url), k]); c.stdout.on('data', (d) => (out += d)); c.stderr.on('data', (d) => (out += d)); c.on('close', (code) => { console.log(out.trimEnd()); if (code) bad++; done(); }); });
+  await Promise.all([0, 1, 2, 3].map(async () => { while (L.length) await run(L.shift()); })); console.log(bad ? `${bad} part(s) with failures` : 'all parts passed'); process.exit(bad ? 1 : 0);
+}
 const ok = (name, pass, info = '') => { console.log(pass ? 'ok  ' : 'FAIL', name.padEnd(74), info); if (!pass) bad++; }, n = (v, d = 1) => v.toFixed(d), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 for (const s of looks) s.top = derive(s).top; const EV = { loop: ['loop', 1, 8.2], forest: ['forest', 1, 7.6], city: ['city', 3, 6.4], ice: ['ice', 2, 2.7] }, o = {};
 const reset = () => { env.world = world; env.race = env.player = null; env.cars = []; env.cops = []; env.t = 0; for (const s of world.slabs) s.rest(); for (const r of world.rails) for (const l of r.L) l.out = 0; world.rev++; };
@@ -45,6 +51,11 @@ for (const ev of ['loop', 'forest', 'city', 'ice']) if (want(ev)) {
 const look = (id) => looks.find((l) => l.id === id), sedan = looks.filter((l) => l.sedan).length ? looks.filter((l) => l.sedan) : ['nordwind', 'halden', 'meridian'].map(look), latOf = (c) => { const m = c.path.at(((c.s % c.path.len) + c.path.len) % c.path.len, o), y = m.yaw + (c.dir < 0 ? Math.PI : 0); return (c.ph.x - m.x) * Math.cos(y) - (c.ph.z - m.z) * Math.sin(y); };
 const secs = (s, fn, go = true) => { for (let i = 0; i < s / DT; i++) { tick(go); for (const c of env.cars) c.ph.hits.length = 0; if (fn && fn(i * DT, i)) return i * DT; } return s; };
 const wreck = (p, s, lat, yaw = 0) => { const m = p.at(s, {}), k = world.slabs[0]; k.x = m.x + Math.cos(m.yaw) * lat; k.z = m.z - Math.sin(m.yaw) * lat; k.yaw = m.yaw + yaw; k.vx = k.vz = k.r = 0; k.y = world.ground(k.x, k.z, {}).h; world.rev++; return k; };
+if (want('levels')) {
+  // ---- the Opponents setting: harder means faster, and still on the road
+  const T = {}; let off = 0, put = 0; for (const l of ['easy', 'normal', 'hard']) { const r = race('forest', 3, l), q = race('forest', 0, l); T[l] = [...r.times, ...q.times].reduce((a, b) => a + b, 0) / 10; off += r.off + q.off; put += r.resets + q.resets; }
+  ok('Easy, Normal and Hard opponents really differ in pace', T.easy > T.normal + 2 && T.normal > T.hard + 2, `${n(T.easy)}, ${n(T.normal)} and ${n(T.hard)} s through the forest`); ok('they keep the road at every setting', off <= 2 && !put, `${off} off, ${put} put back in 30 drives`);
+}
 if (want('basics')) {
   // ---- speed for bends, crests and slopes, from the tyres and the weight on them
   const flat = { n: 200, closed: true, step: 4, len: 800, curv: new Float32Array(200).fill(1 / 100), i: (k) => ((k % 200) + 200) % 200, shape: { grade: new Float32Array(200), kv: new Float32Array(200) } };
