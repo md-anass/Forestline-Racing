@@ -107,3 +107,48 @@ Low quality, Intel HD 620, Chrome, sound off, versions measured in turn. Frame r
 | Frames per second, Lake Loop | 33.7, 34.4 | 22.3, 33.5, 32.4 |
 
 Whole frame including the graphics card, from the same six fixed viewpoints (second pass): Phase 1 28.4, 25.3, 30.1, 27.0, 26.2, 20.0 ms; now 28.4, 24.0, 29.2, 29.4, 27.9, 18.7 ms. The triangle count is the same within 1% and there are 1 to 5% more draw calls. In a race the picture can cost more than before when more opponents are close to the camera.
+
+## Phase 2.5: handling
+Measured with `tests/handling.mjs`, which drives through the same key handling as each version of the game. Each cell is Phase 2 → now. No person has judged the handling yet; these are numbers only.
+
+| Car | 0–100 s | 100–0 m | Grip at 100 km/h, g | Front slip, key held, deg | Overshoot at 160 km/h, % | Drift held on asphalt, s of 5 | on snow | on ice | Comes straight in, s |
+|---|---|---|---|---|---|---|---|---|---|
+| kestrel | 3.10 → 3.14 | 35.1 → 34.9 | 1.11 → 1.15 | 16.9 → 9.5 | 103 → 46 | 1.2 → 5.2 | 0.9 → 5.1 | 1.5 → 3.8 | 0.6 |
+| nordwind | 3.24 → 3.27 | 35.4 → 35.2 | 1.04 → 1.13 | 17.0 → 9.4 | 111 → 56 | 1.5 → 4.0 | 1.0 → 4.5 | 1.5 → 1.3 | 0.3 |
+| corsair | 4.77 → 4.63 | 38.1 → 37.8 | 0.98 → 1.07 | 17.2 → 9.5 | 108 → 46 | 1.0 → 5.1 | 1.1 → 4.9 | 0.0 → 4.6 | 0.8 |
+| meridian | 6.46 → 6.45 | 41.5 → 41.4 | 0.93 → 1.01 | 17.5 → 9.5 | 100 → 59 | 1.1 → 0.7 | 1.1 → 0.8 | 1.4 → 1.2 | 0.0 |
+| halden | 5.83 → 5.68 | 41.0 → 40.7 | 0.91 → 1.02 | 17.7 → 9.4 | 103 → 67 | 1.0 → 5.0 | 0.9 → 5.0 | 0.0 → 4.6 | 1.0 |
+| varg | 4.80 → 4.81 | 39.1 → 39.2 | 1.00 → 1.06 | 17.5 → 9.5 | 109 → 51 | 1.0 → 5.1 | 1.1 → 5.0 | 1.5 → 4.9 | 0.8 |
+| aurelion | 2.71 → 2.73 | 33.7 → 33.6 | 1.13 → 1.21 | 16.9 → 9.4 | 110 → 42 | 0.8 → 4.5 | 0.9 → 4.2 | 1.5 → 1.3 | 0.6 |
+| njord | 2.53 → 2.53 | 31.0 → 31.0 | 1.21 → 1.26 | 16.8 → 9.5 | 107 → 55 | 1.1 → 4.6 | 0.9 → 1.0 | 1.4 → 1.3 | 0.7 |
+| rossano | 3.68 → 3.62 | 33.2 → 33.1 | 1.11 → 1.20 | 16.9 → 9.5 | 126 → 69 | 0.9 → 5.2 | 0.9 → 5.1 | 4.6 → 4.8 | 0.7 |
+| torrente | 3.08 → 3.12 | 34.6 → 34.4 | 1.11 → 1.17 | 16.9 → 9.5 | 102 → 51 | 1.0 → 5.1 | 0.9 → 5.1 | 1.5 → 1.7 | 0.6 |
+| valken | 4.30 → 4.21 | 34.9 → 34.8 | 1.06 → 1.16 | 17.2 → 9.5 | 103 → 57 | 1.1 → 5.1 | 1.3 → 4.9 | 4.5 → 4.7 | 0.8 |
+| brenner | 3.67 → 3.69 | 37.1 → 37.1 | 1.03 → 1.11 | 17.1 → 9.4 | 91 → 44 | 0.9 → 5.1 | 1.2 → 5.0 | 1.5 → 4.6 | 0.8 |
+
+The drift driver has a 0.2 s reaction time, uses keys only and tries to hold about 28 degrees. Acceleration and braking distances were meant to stay: torque curves, gearboxes and brakes are unchanged.
+
+`npm run test:handling` has 157 checks. This version passes all; Phase 2 fails 59. The limits were chosen after seeing the new results, so the 59 shows what changed rather than an independent verdict.
+
+### Real roads, keys only
+Average of all 12 cars, 100 s each. The driver knows nothing about how either version steers.
+
+| | Off the road (s) | Spins | Average speed (km/h) |
+| --- | --- | --- | --- |
+| Lake Loop | 69.3 → 0.0 | 1.6 → 0.0 | 45 → 160 |
+| Forest | 21.2 → 2.3 | 2.2 → 0.0 | 100 → 146 |
+| Frozen Lake | 0.0 → 0.0 | 0.0 → 0.0 | 47 → 47 |
+
+### In the game itself
+- Forest race with opponents, 12 cars at three driver speeds: 33 of 36 finished in Phase 2, 34 of 36 now. The automated player cannot reverse, so one that gets stuck counts as not finished.
+- Ice drift, with a driver that slides for 8 s and then straightens up to bank the points: Varg 7,785 → 68,847, Kestrel 9,025 → 44,633, Halden 7,383 → 18,197, Rossano 31,905 → 10,461 (fewer; the slides last as long, 82 s against 89 s). Scores differ a lot with small changes in the driving.
+
+### Computer cost
+Low quality, Intel HD 620, Chrome, sound off, versions measured in turn. Differences are within normal variation.
+
+| | Phase 2 | Now |
+| --- | --- | --- |
+| One car, one physics step (microseconds), city / loop | 6.8 / 9.2 | 7.2 / 9.6 |
+| All game logic for one frame (ms) | 0.2 | 0.2 |
+| Whole frame including the graphics card (ms), city / loop | 33.5 / 25.6 | 36.6 / 24.0 |
+| Frames per second, city / loop | 32.8 / 29.3 | 30.2 / 33.3 |
