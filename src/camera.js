@@ -6,6 +6,9 @@ import { GZ } from './garage.js';
 addEventListener('pointerdown', (e) => { if (game.state === 'menu' && e.target.id === 'view') game.dragX = e.clientX; });
 addEventListener('pointermove', (e) => { if (game.dragX !== null) { game.drag -= (e.clientX - game.dragX) * 0.006; game.dragX = e.clientX; } });
 addEventListener('pointerup', () => { game.dragX = null; });
+// what the chase camera feels of the car: back = metres it is left behind, lean = tilt in bends, dip = how far a landing pushes it down (a spring)
+const feel = { back: 0, lean: 0, dip: 0, dv: 0 };
+export const landing = (v) => { feel.dv -= v * 2.6; };
 export function camera(dt, menu) {
   if (G.eye) { const e = G.eye; game.cam.position.set(...e.p); game.cam.lookAt(...e.t); game.cam.fov = e.f || 40; game.cam.updateProjectionMatrix(); return; } // fixed view for tests
   const p = game.player, sp = p.speed || 0;
@@ -16,10 +19,12 @@ export function camera(dt, menu) {
     game.cam.position.copy(camP); game.cam.lookAt(camT); game.cam.fov = 46; game.cam.updateProjectionMatrix(); return;
   }
   const dir = sp > 5 && p.vF > 0 ? Math.atan2(p.vx, p.vz) : p.yaw; let dy = Math.atan2(Math.sin(dir - p.yaw), Math.cos(dir - p.yaw)); const back = keys.KeyB ? Math.PI : 0, want = p.yaw + clamp(dy, -0.7, 0.7) * 0.6; dy = Math.atan2(Math.sin(want - game.camYaw), Math.cos(want - game.camYaw)); game.camYaw = G.snapCam ? p.yaw : game.camYaw + dy * Math.min(1, dt * 5.5);
-  const y = game.camYaw + back, sy = Math.sin(y), cy = Math.cos(y); game.shake *= Math.exp(-5 * dt); const jit = game.shake * 0.22 + (p.surf === 1 ? sp * 0.00035 : 0) * (dt > 0.001 ? 1 : 0);
+  const y = game.camYaw + back, sy = Math.sin(y), cy = Math.cos(y); game.shake *= Math.exp(-5 * dt); if (G.snapCam) feel.back = feel.lean = feel.dip = feel.dv = 0;
+  if (dt > 0.001) { feel.back = lerp(feel.back, clamp((p.ax || 0) * 0.075, -0.55, 0.75), 1 - Math.exp(-3.2 * dt)); feel.lean = lerp(feel.lean, clamp((p.ay || 0) / 11, -1, 1), 1 - Math.exp(-4 * dt)); for (let h = Math.min(dt, 0.1), n = Math.ceil(h / 0.01), i = 0; i < n; i++) { feel.dv += (-110 * feel.dip - 15 * feel.dv) * (h / n); feel.dip = clamp(feel.dip + feel.dv * (h / n), -0.3, 0.2); } }
+  const t = game.clock, jit = game.shake * 0.13 + (p.surf === 1 && !p.air ? Math.min(sp, 45) * 0.00022 : 0);
   if (game.camMode === 2) { tmp.set(0, p.s.H * 0.86, 0.55).applyEuler(game.car.root.rotation).add(game.car.root.position); game.cam.position.copy(tmp); const Y = p.yaw + back; tmp.add(tmp2.set(Math.sin(Y), Math.sin(p.pitch) - 0.06, Math.cos(Y))); game.cam.up.set(0, 1, 0); game.cam.lookAt(tmp); }
-  else { const D = game.camMode ? 8.2 : 5.7 + sp * 0.012, H = game.camMode ? 2.9 : 1.75; tmp.set(p.x - sy * D, p.y + H, p.z - cy * D); const g = game.world.ground(tmp.x, tmp.z, {}).h + 0.6; if (tmp.y < g) tmp.y = g; if (G.snapCam) camT.y = tmp.y; camT.y = lerp(camT.y, tmp.y, Math.min(1, dt * 7)); for (let i = 0; i < 8 && game.world.inBuilding(tmp.x, tmp.z, 0.5); i++) { tmp.x = lerp(tmp.x, p.x, 0.14); tmp.z = lerp(tmp.z, p.z, 0.14); } game.cam.position.set(tmp.x, Math.max(camT.y, g), tmp.z); tmp2.set(p.x + sy * 4, p.y + 0.95, p.z + cy * 4); game.cam.lookAt(tmp2); }
-  game.cam.position.x += (Math.random() - 0.5) * jit; game.cam.position.y += (Math.random() - 0.5) * jit; game.cam.rotateZ(clamp(p.r, -1, 1) * 0.012); const f = (game.camMode === 2 ? 70 : 56) + clamp(sp / 80) * 20; game.cam.fov = G.snapCam ? f : lerp(game.cam.fov, f, Math.min(1, dt * 3)); game.cam.updateProjectionMatrix(); G.snapCam = false;
+  else { const D = game.camMode ? 8.2 : 5.7 + sp * 0.012 + feel.back, H = game.camMode ? 2.9 : 1.75; tmp.set(p.x - sy * D, p.y + H, p.z - cy * D); const g = game.world.ground(tmp.x, tmp.z, {}).h + 0.6; if (tmp.y < g) tmp.y = g; if (G.snapCam) camT.y = tmp.y; camT.y = lerp(camT.y, tmp.y, Math.min(1, dt * 7)); for (let i = 0; i < 8 && game.world.inBuilding(tmp.x, tmp.z, 0.5); i++) { tmp.x = lerp(tmp.x, p.x, 0.14); tmp.z = lerp(tmp.z, p.z, 0.14); } game.cam.position.set(tmp.x, Math.max(camT.y + feel.dip, g), tmp.z); tmp2.set(p.x + sy * 4, p.y + 0.95 + feel.dip * 0.4, p.z + cy * 4); game.cam.lookAt(tmp2); }
+  game.cam.position.x += Math.sin(t * 41) * jit * 0.5; game.cam.position.y += (Math.sin(t * 53 + 1) + Math.sin(t * 31)) * jit * 0.35; game.cam.rotateZ(feel.lean * 0.016); // a rumble rather than random jumps from frame to frame const f = (game.camMode === 2 ? 70 : 56) + clamp(sp / 80) * 20; game.cam.fov = G.snapCam ? f : lerp(game.cam.fov, f, Math.min(1, dt * 3)); game.cam.updateProjectionMatrix(); G.snapCam = false;
   if (game.post) game.post.first = game.post.first || warpCheck();
 }
 export const lastCam = new V3();

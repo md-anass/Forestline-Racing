@@ -63,7 +63,7 @@ const N = 40, OS = new Float64Array(N), OL = new Float64Array(N), OV = new Float
 export class Pilot {
   // mu: share of g the driver dares to use; race: true for opponents, false for traffic that keeps to its lane and obeys the lights
   constructor(spec, path, s, lat, mu, { dir = 1, race = false, top = 82, world = env.world, power = 1, wide = 3.2, limit = 4.4, band = LEVELS.normal.band } = {}) {
-    Object.assign(this, { spec, path, s, lat, base: lat, dir, race, world, limit, band, mu, o: {}, q: {}, done: 0, n: 0, side: 0, sideT: 0, wait: 0, stuck: 0, rev: 0, far: false, fv: 0, brk: false, want: 0, resets: 0, block: 0, red: false, move: 0, lost: 0, need: 0, back: false, lit: false, foot: 1, busy: 0 }); this.ctl = { throttle: 0, brake: 0, steer: 0, hand: true };
+    Object.assign(this, { spec, path, s, lat, base: lat, dir, race, world, limit, band, mu, o: {}, q: {}, done: 0, n: 0, side: 0, sideT: 0, wait: 0, stuck: 0, rev: 0, far: false, fv: 0, brk: false, want: 0, resets: 0, tries: 0, block: 0, red: false, move: 0, lost: 0, need: 0, back: false, lit: false, foot: 1, busy: 0 }); this.ctl = { throttle: 0, brake: 0, steer: 0, hand: true };
     this.ph = new Vehicle(rival(spec, power), world); this.rl = race ? racing(path, wide, world) : null; this.room = room(path, world, limit); const most = Math.min(spec.top * 0.9, top); this.prof = speeds(path, world, mu, most, dir, this.rl, lat); this.cap = race ? speeds(path, world, mu * 1.08, most * 1.05, dir, this.rl) : this.prof; this.stops = race ? null : stopsOf(path, dir); this.shift = this.rl ? lat - this.rl.off[path.i(Math.round(s / path.step))] : lat; this.put(0); this.resets = 0;
   }
   get x() { return this.ph.x; } get z() { return this.ph.z; } get y() { return this.ph.y; } get yaw() { return this.ph.yaw; } get v() { return this.far ? this.fv : this.ph.speed; }
@@ -146,8 +146,8 @@ export class Pilot {
     c.wheel = clamp(st, -0.6, 0.6); c.steer = 0; // straight to the wheels, without the help the player gets
     // ---- pointing the wrong way after a knock, or wedged against something: turn round in two or three moves
     if (go && want > 2 && v < 1.4) this.stuck += dt; else if (v > 3) this.stuck = 0; this.lost = go && want > 2 && (v < 2.5 || Math.abs(e) > 1.3) ? this.lost + dt : 0;
-    if (this.rev <= 0 && go && want > 2 && (this.stuck > 1 || (Math.abs(e) > 1.9 && this.stuck > 0.25))) { this.rev = Math.abs(e) > 1 ? 2.4 : 1.4; this.stuck = 0; }
-    if (this.rev > 0) { this.rev -= dt; if (h.vF < -1 && Math.abs(e) < 0.5) this.rev = Math.min(this.rev, 0.3); if (h.vF > 1.5) { thr = 0; br = 0.8; } else { thr = 0; br = 0.9; } c.steer = -(Math.abs(e) > 0.12 ? Math.sign(e) : Math.sign(this.lat - here) || 1) * 0.9; c.wheel = null; c.hand = false; }
+    if (this.rev <= 0 && go && want > 2 && (this.stuck > 1 || (Math.abs(e) > 1.9 && this.stuck > 0.25))) { this.rev = (Math.abs(e) > 1 ? 2.4 : 1.4) + 0.8 * Math.min(3, this.tries); this.tries++; this.stuck = 0; } if (v > 8) this.tries = 0; // still wedged: back up further each time
+    if (this.rev > 0) { this.rev -= dt; if (h.vF < -1 && Math.abs(e) < 0.5 && this.tries < 2) this.rev = Math.min(this.rev, 0.3); if (h.vF > 1.5) { thr = 0; br = 0.8; } else { thr = 0; br = 0.9; } c.steer = -(Math.abs(e) > 0.12 ? Math.sign(e) : Math.sign(this.lat - here) || 1) * 0.9; c.wheel = null; c.hand = false; }
     if (this.back && this.rev <= 0) { thr = 0; br = h.vF < -1.6 ? 0 : 0.5; c.steer = c.wheel = 0; c.hand = false; } // too close to swing out: back up a little first
     c.throttle = thr; c.brake = br; this.brk = br > 0.1 || !go || (want < 0.3 && v < 1);
     if (this.done && !this.path.closed) { c.steer = c.wheel = 0; c.throttle = 0; c.brake = v > 0.6 ? 1 : 0; c.hand = true; this.brk = true; return; }

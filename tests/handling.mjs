@@ -1,13 +1,15 @@
 // How the cars feel to someone on a keyboard, in numbers. Every manoeuvre goes through the same key handling as the game.
 // node tests/handling.mjs                 this version
 // node tests/handling.mjs --from <dir>    another copy of the project, for before-and-after tables
+// node tests/handling.mjs --check         pass or fail for each car (npm run test:handling)
+// node tests/handling.mjs --roads         a driver with only keys on the loop, the forest road and the ice
 // Add car ids to test only those, and --json for raw figures.
 import { build } from 'esbuild';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 const args = process.argv.slice(2), at = args.indexOf('--from'), dir = resolve(at >= 0 ? args.splice(at, 2)[1] : '.'), json = args.includes('--json'), pick = args.filter((a) => !a.startsWith('--')), hands = existsSync(dir + '/src/controls.js');
-const out = await build({ stdin: { contents: `export * from './src/physics.js'; export { SPECS } from './src/specs.js'; ${hands ? "export { Hands } from './src/controls.js';" : ''}`, resolveDir: dir, loader: 'js' }, bundle: true, format: 'esm', write: false });
-const { Vehicle, derive, SPECS, Hands } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
+const out = await build({ stdin: { contents: `export * from './src/physics.js'; export { SPECS } from './src/specs.js'; export { World } from './src/world.js'; export { speeds } from './src/ai.js'; ${hands ? "export { Hands } from './src/controls.js';" : ''}`, resolveDir: dir, loader: 'js' }, bundle: true, format: 'esm', write: false, logLevel: 'silent', nodePaths: [resolve('node_modules')] });
+const { Vehicle, derive, SPECS, Hands, World, speeds } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
 const cars = [...readFileSync(dir + '/src/cars.js', 'utf8').matchAll(/\{ id: '(\w+)'.*?name: '([^']+)'.*?L: ([\d.]+), W: ([\d.]+), H: ([\d.]+), wb: ([\d.]+), R: ([\d.]+), tw: ([\d.]+)/g)].map((m) => ({ id: m[1], name: m[2], L: +m[3], W: +m[4], H: +m[5], wb: +m[6], R: +m[7], tw: +m[8], ...SPECS[m[1]] })).filter((s) => !pick.length || pick.includes(s.id));
 const DT = 1 / 120, D = 57.2958, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), flat = (surf) => ({ arena: true, ground: (x, z, o) => { o.h = 0; o.surf = surf; o.rd = 0; return o; }, hit() {} });
 // Phase 2 and earlier turned a key into steering like this
@@ -38,7 +40,36 @@ export function straight(s, surf = 0) {
   const stop = (kmh, st = 0) => { const q = start(s, surf, kmh); drive(q, 0.3, () => ({ st: 0 })); const z = q.z, x = q.x, v0 = q.speed; let m = 0; drive(q, 20, () => ({ br: 1, st }), () => { if (q.speed > 4) m = Math.max(m, Math.abs(beta(q))); return q.speed < 0.7; }); return { d: Math.hypot(q.z - z, q.x - x) * (kmh / 3.6 / v0) ** 2, slip: m * D, side: Math.abs(q.x) }; };
   const a = stop(100), b = stop(100, 0.5); r.stop = a.d; r.stopTurn = b.d; r.side = b.side; r.brakeSlip = b.slip; const c = start(s, surf, 100); drive(c, 2, () => ({})); r.coast = (100 / 3.6 - c.speed) / 2; return r;
 }
-if (process.argv[1].endsWith('handling.mjs')) {
+// A real road driven with nothing but keys that are up or down, seen 0.2 s late, tapping them the way people do
+export function road(s, world, name, mu, sec = 100) {
+  const p = world.paths[name], pr = speeds(p, world, mu, 62), v = Object.assign(new Vehicle(s, world), {}), o = {}, q = {}, seen = [], wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)); let at = 40, off = 0, spins = 0, was = false, max = 0, taps = 0, key = 0, sum = 0, n = 0, slide = 0, rough = 0, r0 = 0; p.at(at, o); v.reset(o.x, o.z, o.yaw); v.vx = Math.sin(o.yaw) * 12; v.vz = Math.cos(o.yaw) * 12; v.hands = Hands ? new Hands() : new Old();
+  drive(v, sec, () => {
+    seen.push([v.x, v.z, v.yaw, v.speed, v.r, at]); const [x, z, yaw, sp, yr, a] = seen[Math.max(0, seen.length - 13)]; const f = p.at(a + 5 + sp * 0.75, o), e = wrap(Math.atan2(f.x - x, f.z - z) - yaw), want = (2 * Math.sin(e) * sp) / (5 + sp * 0.75), g = pr[p.i(Math.round((a + 4 + sp * 0.4) / p.step))], miss = want - yr, tol = key ? 0.02 : 0.07, k = Math.abs(miss) > tol ? Math.sign(miss) : 0; // knows nothing about the steering: turning too little, press; enough, let go
+    if (k && k !== key) taps++; key = k; return { th: sp < g ? 1 : 0, br: sp > g + 2 ? 1 : 0, st: k };
+  }, (tt) => { let bd = 1e9, bi = 0; const i0 = Math.round(at / p.step); for (let i = i0 - 1; i <= i0 + 3; i++) { const j = p.i(i), d = Math.hypot(p.p[j * 2] - v.x, p.p[j * 2 + 1] - v.z); if (d < bd) { bd = d; bi = i; } } at = bi * p.step; p.at(at, q); const lat = Math.abs((v.x - q.x) * Math.cos(q.yaw) - (v.z - q.z) * Math.sin(q.yaw)); sum += lat; n++; max = Math.max(max, lat); if (lat > 6) off += DT; const b = Math.abs(beta(v)) * D; slide = Math.max(slide, v.speed > 8 ? b : 0); if (b > 60 && v.speed > 5 && !was) { spins++; was = true; } if (b < 20) was = false; rough += Math.abs(v.r - r0); r0 = v.r; return bd > 40 || (!p.closed && at > p.len - 40); });
+  return { km: (at - 40) / 1000, kmh: ((at - 40) / (n * DT)) * 3.6, off, spins, max, avg: sum / n, taps: (taps / (n * DT)) * 60, slide, rough: (rough / (n * DT)) * D };
+}
+if (args.includes('--roads')) {
+  const world = new World(); world.scatter(); const n = (x, d = 0, w = 7) => x.toFixed(d).padStart(w); for (const [name, mu] of [['loop', 0.7], ['forest', 0.65], ['ice', 0.2]]) { console.log('\n' + name + ', keys only'.padEnd(20) + '   km/h   from middle m: average, most   off road s   spins   most slide deg   taps/min   rotation change deg/s2'); const S = []; for (const s of cars) { const r = road(s, world, name, mu); S.push(r); console.log(s.name.padEnd(18), n(r.kmh), n(r.avg, 1, 22), n(r.max, 1), n(r.off, 1, 11), n(r.spins, 0, 9), n(r.slide, 0, 12), n(r.taps, 0, 13), n(r.rough, 0, 13)); } const m = (k) => S.reduce((a, x) => a + x[k], 0) / S.length; console.log('average'.padEnd(18), n(m('kmh')), n(m('avg'), 1, 22), n(m('max'), 1), n(m('off'), 1, 11), n(m('spins'), 1, 9), n(m('slide'), 0, 12), n(m('taps'), 0, 13), n(m('rough'), 0, 13)); }
+} else if (args.includes('--check')) {
+  let bad = 0; const n = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '-'), ok = (name, pass, note) => { if (!pass) bad++; console.log(pass ? 'ok  ' : 'FAIL', name.padEnd(66), note); }, sig = [];
+  for (const s of cars) {
+    const drive = derive(s).drive, T = [50, 100, 160, 230].map((v) => turn(s, 0, v)), sn = turn(s, 1, 70), ic = turn(s, 2, 60), slow = turn(s, 0, 30), g = T.map((x) => x.g);
+    ok(s.name + ': a held key keeps the front tyres at their best, never past it', T.every((x) => x.scrub > 7 && x.scrub < 10.5), 'front slip ' + T.map((x) => n(x.scrub)).join(' ') + ' deg at 50, 100, 160, 230 km/h');
+    ok(s.name + ': corners at the limit without sliding wide or losing speed', g.every((x) => x > 0.88) && T.every((x) => x.slip < 8 && x.lost < 12), n(g[0], 2) + ' ' + n(g[1], 2) + ' ' + n(g[2], 2) + ' ' + n(g[3], 2) + ' g, tail out ' + n(Math.max(...T.map((x) => x.slip))) + ' deg');
+    ok(s.name + ': turns tightly in town, gently at speed', slow.h1 > T[0].h1 && T[0].h1 > T[1].h1 && T[1].h1 > T[2].h1 && T[2].h1 > T[3].h1, [slow, ...T].map((x) => n(x.h1, 0)).join(' > ') + ' deg in the first second');
+    ok(s.name + ': no sudden rotation when the key goes down', T[0].over < 0.3 && T[1].over < 0.6 && T[2].over < 0.9 && T[3].over < 0.9, 'overshoot ' + T.map((x) => n(x.over * 100, 0)).join(' ') + ' %');
+    ok(s.name + ': grip falls from asphalt to snow to ice', g[1] > sn.g * 1.2 && sn.g > ic.g * 1.3, n(g[1], 2) + ' / ' + n(sn.g, 2) + ' / ' + n(ic.g, 2) + ' g');
+    const a = tap(s, 100), b = tap(s, 180), c = swerve(s, 0, 110), d = swerve(s, 1, 70); ok(s.name + ': small corrections and a swerve settle by themselves', a.settle < 1 && b.settle < 1 && b.turn < a.turn && c.slip < 8 && c.settle < 1 && d.slip < 10 && d.settle < 1.5, 'tap ' + n(a.turn) + ' / ' + n(b.turn) + ' deg, swerve ' + n(c.slip) + ' / ' + n(d.slip) + ' deg, settles in ' + n(c.settle) + ' / ' + n(d.settle) + ' s');
+    const u = [{}, { br: 1 }, { th: 1 }].map((k) => upset(s, 0, 90, k)), w = [{}, { br: 1 }, { th: 1 }].map((k) => upset(s, 1, 50, k)); ok(s.name + ': lifting, braking or full power in a bend does not spin it', [...u, ...w].every((x) => !x.spun && x.slip < 16), 'asphalt ' + u.map((x) => n(x.slip)).join(' ') + ', snow ' + w.map((x) => n(x.slip)).join(' ') + ' deg');
+    const p = straight(s); ok(s.name + ': brakes straight, and still steers while braking', p.stop < 45 && p.stopTurn < p.stop * 1.12 && p.side > 5 && p.brakeSlip < 14, n(p.stop) + ' m, turning ' + n(p.stopTurn) + ' m and ' + n(p.side) + ' m aside; 0-100 in ' + n(p.t100, 2) + ' s');
+    const D = [drift(s, 0, 75), drift(s, 0, 75, 28, { tc: false }), drift(s, 1, 65), drift(s, 2, 60)], held = D.map((x) => n(x.held)).join(' ');
+    ok(s.name + ': the handbrake starts a slide on every surface', D.every((x) => x.init > 0.15 && x.init < 1.6), D.map((x) => n(x.init, 2)).join(' ') + ' s');
+    if (drive === 'FWD') ok(s.name + ': front drive pulls itself straight when the power goes on', D.every((x) => !x.spun && x.held < 2), 'slides ' + held + ' s'); else ok(s.name + ': holds a drift with the keys on asphalt and snow', D.slice(0, 3).filter((x) => x.held > 3.8).length >= 2 && !D.some((x) => x.spun), 'held ' + held + ' of 5 s, wobble ' + D.map((x) => n(x.sd, 0)).join(' ') + ' deg');
+    ok(s.name + ': comes straight again without snapping the other way', D.every((x) => !x.spun && x.rec < 3 && x.snap < 12), 'in ' + D.map((x) => n(x.rec)).join(' ') + ' s, ' + D.map((x) => n(x.snap, 0)).join(' ') + ' deg past straight'); sig.push([n(g[1], 2), n(T[1].h1), n(p.t100), n(p.stop, 0)].join());
+  }
+  if (cars.length > 1) ok('every car handles differently', new Set(sig).size === sig.length, sig.length + ' cars'); console.log(bad ? bad + ' checks failed' : 'all checks passed'); process.exitCode = bad ? 1 : 0;
+} else if (process.argv[1].endsWith('handling.mjs')) {
   const n = (v, d = 1, w = 6) => (Number.isFinite(v) ? v.toFixed(d) : '-').padStart(w), all = {}, T = (title, head, row) => { if (!json) console.log(`\n${title}\n${'car'.padEnd(16)}${head}`); for (const s of cars) { const r = row(s); (all[s.id] ||= {})[title.split(':')[0]] = r[1]; if (!json) console.log(s.name.padEnd(16) + r[0]); } };
   T('straight: seconds, metres, m/s2', '0-50  0-100 0-200 100-0  turning: 100-0, moved aside, slide deg | lift off', (s) => { const r = straight(s); return [`${n(r.t50, 2, 5)} ${n(r.t100, 2, 5)} ${n(r.t200, 1, 5)} ${n(r.stop)}  ${n(r.stopTurn, 1, 12)} ${n(r.side)} ${n(r.brakeSlip)} ${n(r.coast, 2, 10)}`, r]; });
   T('snow: seconds, metres', '0-100 100-0', (s) => { const r = straight(s, 1); return [`${n(r.t100)} ${n(r.stop, 0)}`, r]; });

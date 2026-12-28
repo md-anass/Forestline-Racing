@@ -10,6 +10,7 @@
     "test:serve": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=127.0.0.1:5180",
     "test:cars": "node tests/cars.mjs",
     "test:driving": "node tests/driving.mjs",
+    "test:handling": "node tests/handling.mjs --check",
     "test:collisions": "node tests/collisions.mjs",
     "test:ai": "node tests/drivers.mjs"
   },
