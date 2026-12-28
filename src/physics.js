@@ -35,7 +35,7 @@ export class Vehicle {
   setSpec(s) { this.s = s; const d = (this.d = derive(s)); this.a = d.a; this.b = d.b; this.tr = s.W / 2 - s.tw / 2 - 0.02; this.im = 1 / s.mass; this.iI = 1 / (s.mass * d.kz); this.hl = s.L / 2; this.hw = s.W / 2; this.tall = s.H * 0.8; if (this.g > s.gears.length) this.g = s.gears.length; }
   reset(x, z, yaw) {
     this.x = x; this.z = z; this.yaw = yaw; this.vx = this.vz = this.vy = this.r = this.steer = 0; this.y = this.w.ground(x, z, o).h; this.surf = o.surf; this.rd = o.rd; const d = this.d;
-    this.speed = this.braking = this.vF = this.vS = this.slip = this.wspin = this.ax = this.ay = this.vp = this.vr = 0; this.air = false; this.bump = 0; this.g = this.gear = 1; this.rpm = this.s.idle / d.red; this.erpm = this.s.idle; this.landed = 0; this.drift = this.rear = 0; this.fa = this.s.awd; this.wheelRot = 0; this.airT = 0; this.shiftT = this.hold = 0; this.want = 0; this.fresh = true; this.gx = 1e9; this.gz = this.crushed = 0;
+    this.speed = this.braking = this.vF = this.vS = this.slip = this.wspin = this.ax = this.ay = this.vp = this.vr = 0; this.air = false; this.bump = 0; this.g = this.gear = 1; this.rpm = this.s.idle / d.red; this.erpm = this.s.idle; this.landed = 0; this.drift = this.rear = this.tail = 0; this.fa = this.s.awd; this.wheelRot = 0; this.airT = 0; this.shiftT = this.hold = 0; this.want = 0; this.fresh = true; this.gx = 1e9; this.gz = this.crushed = 0;
     const sy = Math.sin(yaw), cy = Math.cos(yaw); this.wh.forEach((w, i) => { const f = i < 2 ? 0 : 1, lz = f ? -this.b : this.a, lx = i % 2 ? -this.tr : this.tr; w.h = this.w.ground(x + sy * lz + cy * lx, z + cy * lz - sy * lx, o).h; w.c = d.sag[f]; w.n = d.n0[f]; w.off = w.slip = w.om = w.k = 0; });
     const h = this.wh.map((w) => w.h); this.pitch = Math.atan((h[0] + h[1] - h[2] - h[3]) / 2 / this.s.wb); this.y = (h[2] + h[3]) / 2 + Math.sin(this.pitch) * this.b; this.roll = Math.atan((h[0] + h[2] - h[1] - h[3]) / 2 / (2 * this.tr));
   }
@@ -76,7 +76,7 @@ export class Vehicle {
     // this speed on this ground (bend), plus the slip angle at which the tyres grip best. The wheels also tend to roll the way the front axle is
     // travelling, as castor makes them do, so they point into a slide by themselves and the driver steers from there.
     const beta = sp > 4 ? Math.atan2(vS, Math.abs(vF)) : 0, out0 = Math.abs(beta) > 0.13, bend = Math.min(0.6, Math.atan((s.wb * GRIP[this.surf] * s.grip * G) / Math.max(1, sp * sp))), roll4 = vF > 0 ? clamp((sp - 2) / 4) : 0;
-    const dr0 = this.drift, power = dr0 * clamp(c.throttle * 1.4 - 0.2) * (1 - this.fa); let tgt = c.steer * (bend + AP[0] * SOFT[this.surf]) * (1 - 0.35 * power); if (roll4) tgt += roll4 * (0.08 + 0.06 * dr0) * clamp(this.ay / Math.max(sp, 4) - this.r, -1, 1) + power * slipFor((this.rear * this.b) / this.a, this.surf) * (out0 ? 1 : 0) + // steadies the rotation; in a drift under power also holds the front tyres where they balance the rear ones, so the angle stays until the driver changes it
+    const dr0 = this.drift, power = dr0 * clamp(c.throttle * 1.4 - 0.2) * clamp(1.2 - this.fa * this.fa * 1.2); let tgt = c.steer * (bend + AP[0] * SOFT[this.surf]) * (1 - 0.35 * power); if (roll4) tgt += roll4 * (0.08 + 0.06 * dr0) * clamp(this.ay / Math.max(sp, 4) - this.r, -1, 1) + power * slipFor((this.rear * this.b) / this.a, this.surf) * (out0 ? 1 : 0) + // steadies the rotation; in a drift under power also holds the front tyres where they balance the rear ones, so the angle stays until the driver changes it
        0.85 * roll4 * (clamp(Math.atan2(vS + this.r * this.a, Math.max(vF, 2.5)), -0.9, 0.9) - c.steer * bend);
     if (c.wheel != null) tgt = c.wheel; const far = Math.abs(beta) > 0.2 ? 0.78 : 0.62; this.steer += clamp(clamp(tgt, -far, far) - this.steer, -5 * dt, 5 * dt); // computer drivers say how far to turn the wheels
     // ---- pedals: the brake pedal becomes reverse once the car has stopped
@@ -84,7 +84,7 @@ export class Vehicle {
     if (c.brake > 0) { if (vF > 0.6 || sp > 4 && vF > -0.6) { brake = c.brake; } else { rev = true; thr = vF > -11 ? c.brake * 0.6 : 0; brake = 0; } } else if (vF < -0.5) rev = true;
     if (c.hand && !c.throttle) thr = 0; this.braking = brake;
     // A drift the driver asked for, with the handbrake or by keeping the power on while the tail is out: traction control stands back and all-wheel drive sends more to the rear, until the car is straight again
-    const out = Math.abs(beta); this.drift = clamp(this.drift + (c.hand && sp > 5 ? 8 : out < 0.13 ? -8 : thr > 0.55 ? (out > 0.2 ? 2 : 0) : -2.5) * dt); const dr = this.drift; this.fa = s.awd < 1 ? s.awd * (1 - 0.6 * dr) : 1; const drive = this.engine(dt, thr, rev, vF) * (c.hand ? 0 : 1); // the handbrake opens the clutch
+    const out = Math.abs(beta); this.drift = clamp(this.drift + (c.hand && sp > 5 ? 8 : out < 0.13 ? (thr > 0.7 ? -2.5 : -8) : thr > 0.55 ? (out > 0.2 ? 2 : 0) : -2.5) * dt); const dr = this.drift; this.fa = s.awd < 1 ? s.awd * (1 - 0.7 * dr) : 1; const drive = this.engine(dt, thr, rev, vF) * (c.hand ? 0 : 1); // the handbrake opens the clutch
     const cs = Math.cos(this.steer), ss = Math.sin(this.steer); let ax = 0, ay = 0, ar = 0;
     if (!this.air) {
       const roll = clamp(sp / 2.5); // tyres only build side force once the car is rolling
@@ -114,7 +114,9 @@ export class Vehicle {
       ax -= Math.sign(vF) * Math.min(Math.abs(vF) * 4, s.crr * G + DRAG[this.surf] + (RHO * s.cda * vF * vF) / s.mass) + G * gr * 0.95; ay -= G * bk * 0.5; if (this.surf === 1) ax -= vF * 0.055; if (this.surf === 3) ax -= vF * Math.abs(vF) * 0.014 + vF * 0.1;
       vF += ax * dt; vS += ay * dt; this.r += ar * dt;
       // stability control: brakes a rotation that is carrying the tail further out than the driver asked for
-      const wild = this.r * beta < 0 ? clamp((out - lerp(this.tc ? 0.09 : 0.5, 0.52, dr)) / 0.3) : 0; this.r *= Math.exp(-(0.5 + 5 * wild) * dt);
+      // and after a slide it catches the swing back, so the car comes straight instead of snapping the other way
+      this.tail = Math.max(out, this.tail * Math.exp(-1.4 * dt)); const swing = clamp((this.tail - 0.16) / 0.2) * (1 - dr) * clamp(1.4 - thr), wild = this.r * beta < 0 ? clamp((out - lerp(this.tc ? 0.09 : 0.5, 0.52, dr) * (1 - 0.7 * swing)) / 0.3) : 0;
+      this.r = lerp(clamp(this.ay / Math.max(sp, 4), -1, 1), this.r, Math.exp(-4.5 * swing * dt)) * Math.exp(-(0.5 + 5 * wild) * dt);
       const slow = clamp(1 - (sp - 1.5) / 4); if (slow > 0) { // at walking pace the wheels simply roll where they point, unless the car has been knocked harder than its tyres can hold
         const hold = GRIP[this.surf] * s.grip * G * dt * 1.5, dr = (hold * s.wb) / 2 / d.kz; this.r += clamp(((vF * Math.tan(this.steer)) / s.wb - this.r) * slow * Math.min(1, dt * 25), -dr, dr); vS -= clamp(vS * (1 - Math.exp(-slow * 14 * dt)), -hold, hold); }
       if (!c.throttle && !c.brake && Math.abs(vF) < 0.4 && Math.abs(vS) < 0.6) { vF *= 0.9; vS *= 0.9; this.r *= 0.9; if (Math.abs(vF) < 0.05) vF = 0; }
