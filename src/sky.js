@@ -15,7 +15,7 @@ export const TIMES = {
 };
 const FSQ = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 const FRAG = `
-varying vec2 vUv; uniform vec3 zen, hor, sunC, sunD, fogC; uniform float cloud, night, hdr, hRot, hGain; uniform sampler2D tH;
+varying vec2 vUv; uniform vec3 zen, hor, sunC, sunD, fogC; uniform float cloud, night, hdr, hRot, hGain, aur, smog; uniform sampler2D tH;
 float h( vec2 p ){ p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
 float n( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f*f*(3.-2.*f); return mix( mix( h(i), h(i+vec2(1,0)), f.x ), mix( h(i+vec2(0,1)), h(i+vec2(1,1)), f.x ), f.y ); }
 float fbm( vec2 p ){ float s = 0., a = .5; for( int i=0;i<6;i++ ){ s += a*n(p); p = mat2(1.6,1.2,-1.2,1.6)*p; a *= .5; } return s; }
@@ -31,13 +31,13 @@ void main(){
   float f = fbm( cp * 1.1 + 3. ), f2 = fbm( cp * 1.1 + 3. + normalize( sunD.xz ) * .16 );
   float cv = smoothstep( .95 - cloud, 1.25 - cloud, f + .25 ) * smoothstep( .02, .22, d.y );
   vec3 lit = mix( hor * .55 + zen * .4, sunC * ( .9 + 2.2 * pow( mu, 6. ) ) + hor * .3, clamp( .45 + ( f - f2 ) * 4., 0., 1. ) );
-  c = mix( c, lit * mix( 1., .07, night ), cv * .8 );
+  c = mix( c, lit * mix( 1., .07, night ) * ( 1. - smog ) + hor * smog * ( .1 + .5 * f2 * ( 1. - y ) ), cv * mix( .8, .95, smog ) );
   if( night > .5 ){
     float a = atan( d.z, d.x ), u = a / 6.2831853, w = fbm( vec2( cos( a ), sin( a ) ) * 1.9 + 7. ) * 1.1;
     float band = 0.;
     for( int i=0;i<3;i++ ){ float o = float(i) * 1.7, e = .2 + float(i) * .13 + .16 * sin( a * 2. + w * 4. + o );
       band += exp( - max( d.y - e, 0. ) * 5.5 ) * smoothstep( e - .03, e + .02, d.y ) * ( .35 + .65 * ring( u * 240. + w * 14. + o, 240., o ) ) * smoothstep( .3, .75, ring( u * 11. + o, 11., o * 3. ) ); }
-    c += mix( vec3( .14, .72, .42 ), vec3( .36, .24, .7 ), smoothstep( .25, .8, d.y ) ) * band * .24;
+    c += mix( vec3( .14, .72, .42 ), vec3( .36, .24, .7 ), smoothstep( .25, .8, d.y ) ) * band * .24 * aur;
   }
   if( hdr > .5 ){ vec3 s = texture2D( tH, vec2( fract( vUv.x + hRot ), 1. - vUv.y ) ).rgb * hGain; float m = max( s.r, max( s.g, s.b ) ); c = s * min( 1., 7. / max( m, .001 ) ); }
   c = mix( c, fogC, smoothstep( mix( .1, .05, hdr ), -.015, d.y ) );
@@ -51,7 +51,7 @@ export class Sky {
     this.rt.texture.mapping = THREE.EquirectangularReflectionMapping;
     this.pm = new THREE.PMREMGenerator(renderer);
     const v = () => ({ value: new THREE.Vector3() });
-    this.mat = new THREE.ShaderMaterial({ vertexShader: FSQ, fragmentShader: FRAG, depthTest: false, uniforms: { zen: v(), hor: v(), sunC: v(), sunD: v(), fogC: v(), cloud: { value: 0 }, night: { value: 0 }, hdr: { value: 0 }, hRot: { value: 0 }, hGain: { value: 1 }, tH: { value: null } } });
+    this.mat = new THREE.ShaderMaterial({ vertexShader: FSQ, fragmentShader: FRAG, depthTest: false, uniforms: { zen: v(), hor: v(), sunC: v(), sunD: v(), fogC: v(), cloud: { value: 0 }, night: { value: 0 }, hdr: { value: 0 }, hRot: { value: 0 }, hGain: { value: 1 }, aur: { value: 1 }, smog: { value: 0 }, tH: { value: null } } });
     this.fs = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.fs.frustumCulled = false;
     this.cam = new THREE.Camera();
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
@@ -76,7 +76,7 @@ export class Sky {
     }
     const ce = Math.cos(t.el);
     u.sunD.value.set(Math.sin(t.az) * ce, Math.sin(t.el), Math.cos(t.az) * ce);
-    u.zen.value.fromArray(t.zen); u.hor.value.fromArray(t.hor); u.sunC.value.fromArray(t.sun); u.fogC.value.fromArray(t.fog); u.cloud.value = t.cloud; u.night.value = t.night;
+    u.zen.value.fromArray(t.zen); u.hor.value.fromArray(t.hor); u.sunC.value.fromArray(t.sun); u.fogC.value.fromArray(t.fog); u.cloud.value = t.cloud; u.night.value = t.night; u.aur.value = t.aur ?? 1; u.smog.value = t.smog || 0;
     const old = this.r.getRenderTarget(); this.r.setRenderTarget(this.rt); this.r.render(this.fs, this.cam); this.r.setRenderTarget(old);
     if (this.env) this.env.dispose();
     this.env = this.pm.fromEquirectangular(this.rt.texture);

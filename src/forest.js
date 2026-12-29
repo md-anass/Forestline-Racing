@@ -3,13 +3,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, Noise } from './noise.js';
-import { HALF } from './world.js';
+import { GN, HALF, cityDist } from './world.js';
+import { PIC, leaf as leaves, picture, tuft } from './trackparts.js';
 import { patch, sssGLSL } from './shared.js';
 
 const paint = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
 
-function spruce() {
-  const r = rng(3), P = [], Nn = [], UV = [], C = [], I = [], H = 10;
+const TALL = 1.16; // spruces grow slimmer than the first model
+function spruce(L = 16, H = 10) {
+  const r = rng(3), P = [], Nn = [], UV = [], C = [], I = [];
   const quad = (a, y, len, w, droop, shade) => {
     const ca = Math.cos(a), sa = Math.sin(a), o = P.length / 3;
     for (let k = 0; k <= 2; k++) for (const s of [-1, 1]) {
@@ -20,9 +22,8 @@ function spruce() {
     }
     for (let k = 0; k < 2; k++) { const q = o + k * 2; I.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
   };
-  const L = 16;
   for (let l = 0; l < L; l++) {
-    const t = l / (L - 1), y = 1.3 + t * (H - 2.1), len = 2.75 * Math.pow(1 - t, 0.8) + 0.5, m = l > 12 ? 5 : 8;
+    const t = l / (L - 1), y = 1.3 + t * (H - 2.1), len = 2.75 * Math.pow(1 - t, 0.8) + 0.5, m = L < 16 ? 6 : l > 12 ? 5 : 8;
     for (let k = 0; k < m; k++) quad((k / m) * 6.283 + l * 1.1 + r() * 0.35, y + r() * 0.35, len * (0.85 + r() * 0.3), len * 0.38 + 0.12, 0.55 - t * 0.25, 0.7 + 0.3 * t);
   }
   for (let k = 0; k < 3; k++) { const a = k * 2.1, o = P.length / 3; for (const [s, y] of [[-0.42, H - 1.5], [0.42, H - 1.5], [-0.1, H + 0.45], [0.1, H + 0.45]]) { P.push(Math.cos(a) * s, y, Math.sin(a) * s); Nn.push(0, 1, 0); UV.push(s > 0 ? 0.9 : 0.1, y > H ? 0.98 : 0.3); C.push(1, 1, 1); } I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
@@ -73,7 +74,7 @@ function rock() {
 const backlit = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', sssGLSL('.9, 1., .72', 0.5, 2.2)); };
 
 export class Forest {
-  constructor(renderer, scene, world, T) {
+  constructor(renderer, scene, world, T, q) {
     this.w = world; this.last = new THREE.Vector2(1e9, 0); this.near = 110; this.far = 800;
     const leaf = patch(new THREE.MeshStandardMaterial({ map: T.bough, alphaTest: 0.42, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 }), (s) => {
       backlit(s);
@@ -91,10 +92,26 @@ export class Forest {
     const inst = (g, m, n, cast = true) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.castShadow = cast; o.receiveShadow = true; o.count = 0; o.renderOrder = 3; scene.add(o); return o; };
     this.meshes = [[inst(sg, leaf, 1100), inst(st, bark, 1100)], [inst(bg, white, 420)], [inst(rg, stone, 500)], [inst(pg, leaf, 500), inst(pt, bark, 500)]]; // the last is a second look for type 0
     for (const k of [0, 3]) this.meshes[k][1].instanceMatrix = this.meshes[k][0].instanceMatrix;
-    this.caps = [1100, 420, 500, 500];
+    this.caps = [1100, 420, 500, 500]; this.undergrowth(scene, q, leaf, bark, stone);
     // photograph the near trees for the distant billboards
     this.imp = [this.impostor(renderer, scene, [[sg, leaf], [st, bark]], 12000), this.impostor(renderer, scene, [[bg, white]], 2500), null, this.impostor(renderer, scene, [[pg, leaf], [pt, bark]], 5000)];
     const N = new Noise(31); for (const t of world.trees) if (t.type < 3) { t.c = Math.cos(t.rot) * t.s; t.n = Math.sin(t.rot) * t.s; t.look = t.type === 0 && N.fbm(t.x / 170, t.z / 170, 2) + N.n(t.x * 0.37, t.z * 0.37) * 0.35 > 0.12 ? 3 : t.type; } // pines grow in loose groups
+  }
+  // Small things that only stand near you: young spruces, dry grass and stones. They are worked out from the place itself, so they are always the same. Cars drive over them
+  undergrowth(scene, q, leaf, bark, stone) {
+    const n = q.lod < 30 ? [330, 420, 90] : q.lod < 50 ? [420, 900, 160] : [800, 1900, 300], [g, t] = spruce(8), I = (g, m, n, cast) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; o.count = 0; o.castShadow = cast; o.receiveShadow = true; o.renderOrder = 4; scene.add(o); return o; }, gm = leaves(picture(PIC.grass(36, 20, 36), 4), 0xffffff, 'grass', 0.4), sg = new THREE.IcosahedronGeometry(1, 1), p = sg.attributes.position, N = new Noise(8); for (let i = 0; i < p.count; i++) { const k = 1 + 0.5 * N.fbm(p.getX(i) * 1.4 + 3, p.getY(i) * 1.4 + p.getZ(i), 3); p.setXYZ(i, p.getX(i) * k * 1.2, p.getY(i) * k * 0.7, p.getZ(i) * k); } sg.computeVertexNormals();
+    this.low = [I(g, leaf, n[0], q.lod > 50), I(t, bark, n[0], false), I(tuft(3, 0.34, 0.5), gm, n[1], false), I(sg, stone, n[2], false)]; this.low[1].instanceMatrix = this.low[0].instanceMatrix; this.lowN = n; this.reach = q.lod < 30 ? 62 : q.lod < 50 ? 80 : 110; this.cells = new Map(); this.at = new THREE.Vector2(1e9, 0);
+  }
+  cell(i, j) {
+    const k = i * 8192 + j, had = this.cells.get(k); if (had) return had; const w = this.w, r = rng((i * 73856093) ^ (j * 19349663)), L = []; if (this.cells.size > 3000) this.cells.clear();
+    for (let c = 0; c < 26; c++) { const x = (i + r()) * 16, z = (j + r()) * 16, a = r(), b = r(), y = r(); if (Math.abs(x) > HALF - 20 || Math.abs(z) > HALF - 20) continue; const d = w.roadD[Math.round((z + HALF) / 4) * GN + Math.round((x + HALF) / 4)]; if (d < 8.6 || cityDist(x, z) < 7) continue; const h = w.raw(x, z); if (h < 0.8 || h > 190 || w.slope(x, z) > 0.62) continue; const f = w.forestAt(x, z);
+      if (c < 12 && a < 0.2 + f * 0.8 && d > 9.6) L.push([0, x, h - 0.08, z, 0.12 + 0.24 * b * b, y * 6.283]); else if (c < 23) { if (a < 0.5) L.push([2, x, h, z, 0.55 + b * 0.75, y * 6.283]); } else if (a < 0.5) L.push([3, x, h - 0.05, z, 0.12 + 0.34 * b * b, y * 6.283]); }
+    this.cells.set(k, L); return L;
+  }
+  small(x, z) {
+    if (Math.hypot(x - this.at.x, z - this.at.y) < 6) return; this.at.set(x, z); const R = this.reach, c = [0, 0, 0, 0], ci = Math.floor(x / 16), cj = Math.floor(z / 16), K = Math.ceil(R / 16);
+    for (let k = 0; k <= K; k++) for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== k) continue; for (const [t, px, py, pz, s0, a] of this.cell(ci + i, cj + j)) { const d = Math.hypot(px - x, pz - z), n = this.lowN[t === 0 ? 0 : t - 1]; if (d > R || c[t] >= n) continue; const s = s0 * Math.min(1, (R - d) / (R * 0.22)), m = this.low[t].instanceMatrix.array, o = c[t]++ * 16, C = Math.cos(a) * s, S = Math.sin(a) * s; m[o] = C; m[o + 1] = 0; m[o + 2] = -S; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = s; m[o + 6] = 0; m[o + 7] = 0; m[o + 8] = S; m[o + 9] = 0; m[o + 10] = C; m[o + 11] = 0; m[o + 12] = px; m[o + 13] = py; m[o + 14] = pz; m[o + 15] = 1; } }
+    c[1] = c[0]; this.low.forEach((o, k) => { o.count = c[k]; const m = o.instanceMatrix; m.clearUpdateRanges(); m.addUpdateRange(0, c[k] * 16); m.needsUpdate = true; });
   }
   impostor(renderer, scene, parts, max) {
     const W = 7.4, H = 11.2, rt = new THREE.WebGLRenderTarget(384, 576, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
@@ -109,12 +126,13 @@ export class Forest {
       backlit(sh);
       sh.vertexShader = OWN + 'attribute vec4 ip; varying float vH;\n' + sh.vertexShader
         .replace('#include <beginnormal_vertex>', 'vec3 toC = cameraPosition - ip.xyz; toC.y = 0.; toC = normalize( toC ); vec3 rt = vec3( toC.z, 0., - toC.x ); vH = position.y;\n vec3 objectNormal = normalize( rt * position.x * 1.7 + vec3( 0., .55, 0. ) + toC * .6 );')
-        .replace('#include <begin_vertex>', `vOwn = own( floor( ip.xz * 8. ) / 8. ); float flip = fract( ip.x * 7.3 ) > .5 ? 1. : -1.; vec3 transformed = ip.xyz + ( rt * position.x * ${W.toFixed(1)} * flip * ( .84 + .34 * vOwn.y ) + vec3( 0., position.y * ${(H + 0.65).toFixed(2)} , 0. ) ) * ip.w;`);
+        .replace('#include <begin_vertex>', `vOwn = own( floor( ip.xz * 8. ) / 8. ); float flip = fract( ip.x * 7.3 ) > .5 ? 1. : -1.; vec3 transformed = ip.xyz + ( rt * position.x * ${W.toFixed(1)} * flip * ( .84 + .34 * vOwn.y ) + vec3( 0., position.y * ${((H + 0.65) * TALL).toFixed(2)} , 0. ) ) * ip.w;`);
       sh.fragmentShader = 'varying float vH; varying vec2 vOwn;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>' + tone).replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= .45 + .55 * vH; reflectedLight.directDiffuse *= .55 + .45 * vH;');
     }, 'imp');
     const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 42; scene.add(mesh); mesh.userData.max = max; return mesh;
   }
   update(x, z, force) {
+    this.small(x, z);
     if (!force && Math.hypot(x - this.last.x, z - this.last.y) < 9) return;
     this.last.set(x, z);
     const w = this.w, B = w.BN, R = this.far, n2 = this.near * this.near, r2 = 260 * 260, f2 = R * R, c = [0, 0, 0, 0], fc = [0, 0, 0, 0];
@@ -128,7 +146,7 @@ export class Forest {
         const dx = t.x - x, dz = t.z - z, d = dx * dx + dz * dz;
         const L = t.look; if ((d < n2 || (L === 2 && d < r2)) && c[L] < this.caps[L]) {
           const m = this.meshes[L][0].instanceMatrix.array, o = c[L]++ * 16;
-          m[o] = t.c; m[o + 1] = 0; m[o + 2] = -t.n; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = t.s; m[o + 6] = 0; m[o + 7] = 0; m[o + 8] = t.n; m[o + 9] = 0; m[o + 10] = t.c; m[o + 11] = 0; m[o + 12] = t.x; m[o + 13] = t.y; m[o + 14] = t.z; m[o + 15] = 1;
+          m[o] = t.c; m[o + 1] = 0; m[o + 2] = -t.n; m[o + 3] = 0; m[o + 4] = 0; m[o + 5] = t.s * (L === 2 ? 1 : TALL); m[o + 6] = 0; m[o + 7] = 0; m[o + 8] = t.n; m[o + 9] = 0; m[o + 10] = t.c; m[o + 11] = 0; m[o + 12] = t.x; m[o + 13] = t.y; m[o + 14] = t.z; m[o + 15] = 1;
         } else if (t.type < 2 && d < f2 && (d < f2 * 0.3 || t.q < 0.6)) {
           const im = this.imp[L]; if (fc[L] >= im.userData.max) continue;
           const a = im.geometry.attributes.ip.array, o = fc[L]++ * 4; a[o] = t.x; a[o + 1] = t.y; a[o + 2] = t.z; a[o + 3] = t.s * (d > f2 * 0.3 ? 1.12 : 1);

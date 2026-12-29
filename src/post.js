@@ -41,13 +41,26 @@ export class Post {
         }
         gl_FragColor = vec4( ao, sun * .004, lamp * lampI, min( z, 6e4 ) );
       }`, { tD: v(null), tS: v(null), iVP: v(new THREE.Matrix4()), sM: v(new THREE.Matrix4()), cam: v(new THREE.Vector3()), sunD: v(new THREE.Vector3()), lp: v(new THREE.Vector3()), ld: v(new THREE.Vector3()), P: v(new THREE.Vector4()), px: v(new THREE.Vector2()), time: v(0), uAO: v(1), uVol: v(1), lampI: v(0), hasS: v(0) }, { AO_N: q.ao, VOL_N: q.vol });
+    // Wet ground mirrors what is on the screen: follow the reflected ray through the depth picture. Only where the alpha says it is wet
+    this.wet = M(`varying vec2 vUv; uniform sampler2D tD, tC; uniform vec4 P; uniform vec2 px; uniform vec3 up;
+      float lin( float d ){ return P.x * P.y / ( P.y - d * ( P.y - P.x ) ); }
+      vec3 vp( vec2 u ){ float z = lin( textureLod( tD, u, 0. ).r ); return vec3( ( u * 2. - 1. ) * P.zw * z, - z ); }
+      void main(){
+        gl_FragColor = vec4( 0. ); float a = texture2D( tC, vUv ).a; if( a < .5 || a > .985 ) return;
+        vec3 p = vp( vUv ), dx = vp( vUv + vec2( px.x * 2., 0. ) ) - p, d2 = p - vp( vUv - vec2( px.x * 2., 0. ) ), dy = vp( vUv + vec2( 0., px.y * 2. ) ) - p, e2 = p - vp( vUv - vec2( 0., px.y * 2. ) );
+        vec3 n = normalize( cross( abs( dx.z ) < abs( d2.z ) ? dx : d2, abs( dy.z ) < abs( e2.z ) ? dy : e2 ) ); if( dot( n, up ) < .93 ) n = up;
+        float j = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) ); vec3 v = normalize( p ), r = reflect( v, n ); r = normalize( r + up * ( j - .5 ) * .05 );
+        float t = .45 * ( 1. + .5 * j ), t0 = 0., hit = 0.; vec2 u; for( int i = 0; i < RAY_N; i ++ ){ vec3 q = p + r * t; if( q.z > - P.x ) return; u = q.xy / ( - q.z * P.zw ) * .5 + .5; if( min( u.x, u.y ) < 0. || max( u.x, u.y ) > 1. ) return;
+          float d = - q.z - lin( textureLod( tD, u, 0. ).r ); if( d > .02 && d < ( t - t0 ) * 1.4 + .5 ){ hit = 1.; break; } t0 = t; t *= GROW; }
+        if( hit < .5 ) return; float lo = t0, hi = t; for( int i = 0; i < 4; i ++ ){ float m = ( lo + hi ) * .5; vec3 q = p + r * m; u = q.xy / ( - q.z * P.zw ) * .5 + .5; if( - q.z > lin( textureLod( tD, u, 0. ).r ) ) hi = m; else lo = m; }
+        vec2 e = min( u, 1. - u ); float k = smoothstep( 0., .1, min( e.x * 1.5, e.y ) ) * ( .07 + .93 * pow( 1. - max( dot( - v, n ), 0. ), 4. ) ); gl_FragColor = vec4( min( texture2D( tC, u ).rgb, vec3( 14. ) ) * k, k ); }`, { tD: v(null), tC: v(null), P: v(new THREE.Vector4()), px: v(new THREE.Vector2()), up: v(new THREE.Vector3()) }, { RAY_N: q.ray, GROW: Math.pow(420, 1 / q.ray).toFixed(4) });
     this.blur = M(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; void main(){ vec4 c = texture2D( t, vUv ); vec3 s = c.rgb; float w = 1.;
       for( int y = -2; y <= 1; y ++ ) for( int x = -2; x <= 1; x ++ ){ vec4 k = texture2D( t, vUv + vec2( float( x ), float( y ) ) * px ); float g = max( 0., 1. - abs( k.a - c.a ) / ( c.a * .06 + .12 ) ); s += k.rgb * g; w += g; }
       gl_FragColor = vec4( s / w, c.a ); }`, { t: v(null), px: v(new THREE.Vector2()) });
     this.down = M(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float th; void main(){ vec3 c = vec3( 0. ); for( int i = 0; i < 4; i ++ ){ vec2 o = vec2( i == 0 || i == 2 ? -1. : 1., i < 2 ? -1. : 1. ); c += min( texture2D( t, vUv + o * px ).rgb, vec3( 24. ) ); } c *= .25;
       float l = max( c.r, max( c.g, c.b ) ); gl_FragColor = vec4( c * ( th > 0. ? smoothstep( th, th * 2.4, l ) : 1. ), 1. ); }`, { t: v(null), px: v(new THREE.Vector2()), th: v(0) });
     this.up = M(`varying vec2 vUv; uniform sampler2D t, t2; uniform vec2 px; void main(){ vec3 c = texture2D( t2, vUv ).rgb, s = vec3( 0. ); for( int y = -1; y <= 1; y ++ ) for( int x = -1; x <= 1; x ++ ) s += texture2D( t, vUv + vec2( float( x ), float( y ) ) * px ).rgb; gl_FragColor = vec4( c * .55 + s / 9. * .75, 1. ); }`, { t: v(null), t2: v(null), px: v(new THREE.Vector2()) });
-    this.comp = M(`varying vec2 vUv; uniform sampler2D tC, tF, tB, tD; uniform mat4 iVP, pVP; uniform vec3 sunC, lift, gam, gain; uniform float ex, sat, con, uBlur, uGrade, vol, str, bl, hurt; uniform vec2 res;
+    this.comp = M(`varying vec2 vUv; uniform sampler2D tC, tF, tB, tD, tW; uniform mat4 iVP, pVP; uniform vec3 sunC, lift, gam, gain; uniform float ex, sat, con, uBlur, uGrade, vol, str, bl, hurt; uniform vec2 res, rp;
       float ign( vec2 p ){ return fract( 52.9829189 * fract( dot( p, vec2( .06711056, .00583715 ) ) ) ); }
       vec3 aces( vec3 x ){ // film curve that lets very bright colours fade towards white instead of turning neon
         x = vec3( dot( x, vec3( .59719, .35458, .04823 ) ), dot( x, vec3( .076, .90834, .01566 ) ), dot( x, vec3( .0284, .13383, .83777 ) ) ) * 1.55; x = ( x * ( x + .0245786 ) - .000090537 ) / ( x * ( .983729 * x + .432951 ) + .238081 );
@@ -60,6 +73,7 @@ export class Post {
           float l = length( vel ); vel *= min( 1., .014 / max( l, 1e-5 ) );
           if( l > .0008 ){ float w = 1.; for( int i = 0; i < MB_N; i ++ ){ float t = ( float( i ) + n ) / float( MB_N ) - .5; vec4 s = texture2D( tC, vUv + vel * t ); float k = step( .5, s.a ); c += min( s.rgb, vec3( 30. ) ) * k; w += k; } c /= w; }
         }
+        float wt = c0.a > .5 ? ( 1. - c0.a ) / .45 : 0.; if( wt > .03 ){ vec2 b = vec2( .75, 1.6 ) * rp; vec4 m = ( texture2D( tW, vUv ) * 2. + texture2D( tW, vUv + b ) + texture2D( tW, vUv - b ) + texture2D( tW, vUv + vec2( b.x, - b.y ) ) + texture2D( tW, vUv + vec2( - b.x, b.y ) ) ) / 6.; c = c * ( 1. - m.a * wt ) + m.rgb * wt; }
         vec4 f = texture2D( tF, vUv ); c *= mix( 1., f.r, .85 );
         c = c + sunC * f.g * vol + vec3( .8, .9, 1. ) * f.b; c += texture2D( tB, vUv ).rgb * bl;
         c = aces( c * ex ); c = pow( c, vec3( 1. / 2.2 ) );
@@ -67,7 +81,7 @@ export class Post {
           c += mix( vec3( -.004, .001, .008 ), vec3( .008, .003, -.006 ), smoothstep( .15, .8, l ) ); }
         vec2 q = vUv - .5; c *= 1. - dot( q, q ) * ( .34 + hurt ); 
         gl_FragColor = vec4( c + ( n - .5 ) / 160., 1. );
-      }`, { tC: v(null), tF: v(null), tB: v(null), tD: v(null), iVP: v(new THREE.Matrix4()), pVP: v(new THREE.Matrix4()), sunC: v(new THREE.Vector3()), lift: v(new THREE.Vector3()), gam: v(new THREE.Vector3(1, 1, 1)), gain: v(new THREE.Vector3(1, 1, 1)), ex: v(1), sat: v(1), con: v(1), uBlur: v(1), uGrade: v(1), vol: v(1), str: v(1), bl: v(0.09), hurt: v(0), res: v(new THREE.Vector2()) }, { MB_N: q.mb });
+      }`, { tC: v(null), tF: v(null), tB: v(null), tD: v(null), tW: v(null), iVP: v(new THREE.Matrix4()), pVP: v(new THREE.Matrix4()), sunC: v(new THREE.Vector3()), lift: v(new THREE.Vector3()), gam: v(new THREE.Vector3(1, 1, 1)), gain: v(new THREE.Vector3(1, 1, 1)), ex: v(1), sat: v(1), con: v(1), uBlur: v(1), uGrade: v(1), vol: v(1), str: v(1), bl: v(0.09), hurt: v(0), res: v(new THREE.Vector2()), rp: v(new THREE.Vector2()) }, { MB_N: q.mb });
     this.aa = M(`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; float L( vec3 c ){ return dot( c, vec3( .299, .587, .114 ) ); }
       void main(){ vec3 m = texture2D( t, vUv ).rgb; vec3 a = texture2D( t, vUv + vec2( -.5, -.5 ) * px ).rgb, b = texture2D( t, vUv + vec2( .5, -.5 ) * px ).rgb, c = texture2D( t, vUv + vec2( -.5, .5 ) * px ).rgb, d = texture2D( t, vUv + vec2( .5, .5 ) * px ).rgb;
         float lm = L( m ), la = L( a ), lb = L( b ), lc = L( c ), ld = L( d ), lo = min( lm, min( min( la, lb ), min( lc, ld ) ) ), hi = max( lm, max( max( la, lb ), max( lc, ld ) ) );
@@ -82,10 +96,10 @@ export class Post {
       gl_FragColor = vec4( clamp( o, min( M0, min( min( N, S ), min( W, E ) ) ), max( M0, max( max( N, S ), max( W, E ) ) ) ), 1. ); }`, { t: v(null), px: v(new THREE.Vector2()) });
   }
   resize(w, h, samples) {
-    w = Math.max(16, w | 0); h = Math.max(16, h | 0); this.w = w; this.h = h; for (const k of ['main', 'f1', 'f2', 'ldr', 'ldr2', 'b0', 'b1', 'b2', 'b3', 'u2', 'u1', 'u0']) this[k] && this[k].dispose();
+    w = Math.max(16, w | 0); h = Math.max(16, h | 0); this.w = w; this.h = h; for (const k of ['main', 'f1', 'f2', 'fw', 'ldr', 'ldr2', 'b0', 'b1', 'b2', 'b3', 'u2', 'u1', 'u0']) this[k] && this[k].dispose();
     const rt = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o });
     const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); this.main = rt(w, h, { depthBuffer: true, depthTexture: dt, samples });
-    this.f1 = rt(w / 2, h / 2); this.f2 = rt(w / 2, h / 2); this.ldr = rt(w, h, { type: THREE.UnsignedByteType }); const cv = this.r.domElement; this.same = Math.abs(cv.width - w) < 2 && Math.abs(cv.height - h) < 2; this.ldr2 = this.same || this.tsr ? null : rt(w, h, { type: THREE.UnsignedByteType });
+    this.f1 = rt(w / 2, h / 2); this.f2 = rt(w / 2, h / 2); this.fw = rt(w / 2, h / 2); this.ldr = rt(w, h, { type: THREE.UnsignedByteType }); const cv = this.r.domElement; this.same = Math.abs(cv.width - w) < 2 && Math.abs(cv.height - h) < 2; this.ldr2 = this.same || this.tsr ? null : rt(w, h, { type: THREE.UnsignedByteType });
     this.b0 = rt(w / 4, h / 4); this.b1 = rt(w / 8, h / 8); this.b2 = rt(w / 16, h / 16); this.b3 = rt(w / 32, h / 32); this.u2 = rt(w / 16, h / 16); this.u1 = rt(w / 8, h / 8); this.u0 = rt(w / 4, h / 4); if (this.tsr) this.tsr.resize(w, h, cv.width, cv.height); else this.first = true;
   }
   pass(m, t) { this.quad.material = m; this.r.setRenderTarget(t); this.r.render(this.scene, this.cam); }
@@ -95,6 +109,7 @@ export class Post {
     f.iVP.value.copy(this.vp).invert(); f.tD.value = this.main.depthTexture; f.cam.value.copy(cam.position); f.sunD.value.copy(info.sunD); f.P.value.set(cam.near, cam.far, 1 / p[0], 1 / p[5]); f.px.value.set(2 / this.w, 2 / this.h); f.time.value = info.time; f.uAO.value = o.ao; f.uVol.value = o.vol;
     const sm = sun.shadow.map; f.hasS.value = sm && sun.castShadow ? 1 : 0; if (sm) f.tS.value = sm.texture; f.sM.value.copy(sun.shadow.matrix); f.lampI.value = info.lampI; f.lp.value.copy(info.lp); f.ld.value.copy(info.ld);
     this.pass(this.fx, this.f1); this.blur.uniforms.t.value = this.f1.texture; this.blur.uniforms.px.value.set(2 / this.w, 2 / this.h); this.pass(this.blur, this.f2);
+    { const u = this.wet.uniforms; u.tD.value = this.main.depthTexture; u.tC.value = this.main.texture; u.P.value.copy(f.P.value); u.px.value.set(1 / this.w, 1 / this.h); u.up.value.set(0, 1, 0).transformDirection(cam.matrixWorldInverse); this.pass(this.wet, this.fw); c.tW.value = this.fw.texture; c.rp.value.set(2 / this.w, 2 / this.h); }
     if (o.bloom) {
       const D = (a, b, w, th) => { const u = this.down.uniforms; u.t.value = a.texture; u.px.value.set(1 / a.width, 1 / a.height); u.th.value = th; this.pass(this.down, b); };
       D(this.main, this.b0, 0, 1.1 / t.exp); D(this.b0, this.b1); D(this.b1, this.b2); D(this.b2, this.b3);

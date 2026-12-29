@@ -1,27 +1,27 @@
 // Chunked terrain with level of detail, the road surface, and the frozen lakes with planar reflections.
 import * as THREE from 'three';
 import { SIZE, CELL, GN, HALF } from './world.js';
-import { patch, sssGLSL, rippleGLSL } from './shared.js';
+import { damp, patch, sssGLSL, rippleGLSL, tarGLSL } from './shared.js';
 import { poolGLSL } from './water.js';
 import { clamp } from './noise.js';
 const CH = 64, CN = SIZE / (CH * CELL);
 
 // Asphalt: scanned grain close up, patches of repair, damp and frost that do not repeat with the road texture
-export const grain = (T) => (s) => { s.uniforms.tGr = { value: T.asphalt ? T.asphalt.pack : T.snow.pack }; s.uniforms.tMa = { value: T.snow.pack }; s.vertexShader = 'varying vec3 vRW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRW = ( modelMatrix * vec4( position, 1. ) ).xyz;'); };
+export const grain = (T) => (s) => { s.uniforms.tGr = { value: T.asphalt ? T.asphalt.pack : T.snow.pack }; s.uniforms.tMa = { value: T.snow.pack }; s.uniforms.tCrk = { value: T.ice.pack }; s.vertexShader = 'varying vec3 vRW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRW = ( modelMatrix * vec4( position, 1. ) ).xyz;'); };
 // Painted lines are worked out per pixel, so they have clean edges at any distance; the texture only holds asphalt and snow
 const road = (T) => (s) => {
-  grain(T)(s); s.fragmentShader = 'uniform sampler2D tGr, tMa; varying vec3 vRW; float gWet; vec2 gFine;\n' + s.fragmentShader
+  grain(T)(s); s.fragmentShader = 'uniform sampler2D tGr, tMa; varying vec3 vRW; float gWet; vec2 gFine;\n' + tarGLSL + s.fragmentShader
     .replace('#include <map_fragment>', `#include <map_fragment>
       vec4 ma = texture2D( tMa, vRW.xz * .013 ), mb = texture2D( tMa, vRW.zx * .0047 ), mc = texture2D( tMa, vRW.xz * .21 ); float rd = length( vViewPosition ), px = ( vMapUv.x - .5 ) * 16., lx = abs( px ), white = smoothstep( .3, .62, diffuseColor.g ), lane = smoothstep( .3, .6, lx ) * smoothstep( 4.7, 4.2, lx );
-      vec3 tar = vec3( .062, .064, .068 ) * ( .75 + .6 * mb.x ); diffuseColor.rgb = mix( diffuseColor.rgb, tar, white * lane * smoothstep( .44, .52, ma.x + ( mb.y - .5 ) * .5 ) ); white *= 1. - lane;
+      vec3 tar = aged( vec3( .06, .061, .064 ) * ( .72 + .6 * mb.x ), vec2( px, vMapUv.y * 32. ), vRW.xz, rd ); diffuseColor.rgb = mix( diffuseColor.rgb, tar, white * lane * smoothstep( .44, .52, ma.x + ( mb.y - .5 ) * .5 ) ); white *= 1. - lane;
       float crisp = smoothstep( .28, .62, white + ( mc.w - .8 ) * 1.1 + ( mc.x - .5 ) * .5 + ( ma.x - .5 ) * smoothstep( 4.6, 6., lx ) * 1.2 ); diffuseColor.rgb = mix( mix( min( diffuseColor.rgb, tar * 1.9 ), tar * 1.15, .3 + .45 * smoothstep( 40., 6., rd ) ), vec3( .8, .84, .9 ) * ( .86 + .16 * mc.w ), crisp ); white = crisp;
-      gWet = smoothstep( .5, .68, mb.x + ( ma.y - .5 ) * .6 ) * ( 1. - white ); float track = exp( - pow( ( abs( lx - 2.5 ) - .78 ) / .3, 2. ) );
+      gWet = ( .3 + .7 * smoothstep( .44, .6, mb.x + ( ma.y - .5 ) * .6 ) ) * ( 1. - white ); float track = exp( - pow( ( abs( lx - 2.5 ) - .78 ) / .3, 2. ) );
       diffuseColor.rgb *= ( .8 + .5 * ma.w * mb.w ) * ( 1. - .3 * gWet ) * ( 1. - .2 * track * ( 1. - white ) );
       gFine = vec2( 0. ); float worn = mc.x * .6 + mc.w * .4; float ns = smoothstep( 60., 8., rd ); if( ns > 0. ){ vec4 gr = texture2D( tGr, vRW.xz * .9 ); diffuseColor.rgb *= mix( 1., .5 + .68 * gr.w + ( gr.x - .5 ) * .45, ns * ( 1. - white * .85 ) ); gFine = ( gr.xy - .5 ) * ns * ( 1. - .7 * white ); worn += ( gr.w - .75 ) * .5 * ns; }
       float ax = max( fwidth( px ), .003 ), az = max( fwidth( vMapUv.y ) * 32., .003 ), edge = saturate( ( .075 - abs( lx - 5.05 ) ) / ax + .5 ) * min( 1., .15 / ax ), dash = saturate( ( .065 - lx ) / ax + .5 ) * min( 1., .13 / ax ) * saturate( ( 2. - abs( fract( vMapUv.y * 4. ) * 8. - 2. ) ) / az + .5 );
-      float mark = max( edge, dash ) * ( 1. - white ) * smoothstep( .3, .5, worn + .08 ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .66, .65, .6 ) * ( .8 + .3 * mc.w ), mark * .94 ); gWet *= 1. - mark * .6;`)
+      float mark = max( edge, dash ) * ( 1. - white ) * smoothstep( .3, .5, worn + .08 ); diffuseColor.rgb = mix( diffuseColor.rgb, ( edge > dash ? vec3( .62, .37, .045 ) : vec3( .68, .67, .62 ) ) * ( .8 + .3 * mc.w ), mark * .94 ); gWet *= 1. - mark * .6;`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix( roughnessFactor, .24, gWet * .8 );')
-    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize( normal + ( viewMatrix * vec4( gFine.x, 0., gFine.y, 0. ) ).xyz * .6 * uNrm * ( 1. - .7 * gWet ) );');
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize( normal + ( viewMatrix * vec4( gFine.x, 0., gFine.y, 0. ) ).xyz * .6 * uNrm * ( 1. - .7 * gWet ) );'); damp(s);
 };
 export class Terrain {
   constructor(scene, world, T) {
@@ -145,12 +145,13 @@ export class Lakes {
           vec4 a = texture2D( tIce, p ), b = texture2D( tIce, p * 1.7 - off * .012 + .3 ), c = texture2D( tIce, p * .6 - off * .03 + .7 );
           vec4 s1 = texture2D( tSnow, vW.xz * .012 ), s2 = texture2D( tSnow, vW.zx * .0031 ), s3 = texture2D( tSnow, vW.xz * .12 );
           vec2 wd = vec2( dot( vW.xz, vec2( .8, .6 ) ), dot( vW.xz, vec2( -.6, .8 ) ) ); vec4 s4 = texture2D( tSnow, wd * vec2( .0045, .021 ) ); // powder blown into streaks along the wind
-          float drift = ( s1.x - .5 ) * .9 + ( s2.x - .5 ) * 1.5 + ( s2.y - .5 ) * 1.2 + ( s4.x - .5 ) * 1.5 + ( s4.y - .5 ) * .8 + ( s3.x - .5 ) * .5 + ( s3.w - .8 ) * .5 - .08;
+          float drift = ( s1.x - .5 ) * .9 + ( s2.x - .5 ) * 1.5 + ( s2.y - .5 ) * 1.2 + ( s4.x - .5 ) * 1.5 + ( s4.y - .5 ) * .8 + ( s3.x - .5 ) * .5 + ( s3.w - .8 ) * .5 - .36;
           vec4 s5 = texture2D( tSnow, vW.xz * .47 ); gSnow = smoothstep( .04, .3, drift + ( ( s5.w - .8 ) * .55 + ( s5.x - .5 ) * .3 ) * smoothstep( 120., 20., dist ) ); gSnow *= mix( .8, 1., gSnow );
           float crack = smoothstep( .3, .75, a.z ), deep = smoothstep( .3, .8, b.z ) * .5 + smoothstep( .3, .8, c.z ) * .35;
-          vec4 a2 = texture2D( tIce, p * 5.3 + .11 ); float hair = smoothstep( .35, .8, a2.z ) * smoothstep( 90., 15., dist ); vec3 ice = mix( vec3( .02, .032, .037 ), vec3( .075, .1, .108 ), smoothstep( .3, .7, s2.x ) ) + vec3( .11, .148, .158 ) * deep + vec3( .52, .56, .58 ) * crack * .5 + vec3( .2, .23, .24 ) * hair * .45;
+          vec4 a2 = texture2D( tIce, p * 5.3 + .11 ); float hair = smoothstep( .35, .8, a2.z ) * smoothstep( 90., 15., dist ); vec4 a3 = texture2D( tIce, p * .23 + vec2( s1.x, s1.y ) * .02 + .57 ); float big = smoothstep( .38, .7, a3.z ), veil = smoothstep( .12, .6, texture2D( tIce, p * .23 + vec2( s1.x, s1.y ) * .02 + .57 - off * .004 ).z );
+          vec3 ice = mix( vec3( .008, .036, .062 ), vec3( .028, .105, .16 ), smoothstep( .3, .7, s2.x ) ) + vec3( .05, .12, .16 ) * ( deep + veil * .55 ) + vec3( .5, .58, .63 ) * crack * .6 + vec3( .16, .22, .25 ) * hair * .5 + vec3( .62, .7, .75 ) * big * ( .55 + .6 * s3.w );
           diffuseColor.rgb = mix( ice, vec3( .84, .89, .95 ), gSnow );
-          gRough = mix( a.z * .75, .8, gSnow ); gAO = mix( 1., s3.w, gSnow );
+          gRough = mix( max( a.z * .75, big * .6 ), .8, gSnow ); gAO = mix( 1., s3.w, gSnow );
           vec2 nn = mix( ( a.xy - .5 ) * .5 + ( s3.xy - .5 ) * .08, ( s3.xy - .5 ) * 1.2, gSnow ) * smoothstep( 260., 15., dist );
           gN = normalize( vec3( nn.x * uNrm, 1., nn.y * uNrm ) );
           float pd = poolD( vW.xz ), wat = smoothstep( 0., .35, pd ), slush = smoothstep( -2.6, -.2, pd + ( s3.x - .5 ) * 2. ) * ( 1. - wat );

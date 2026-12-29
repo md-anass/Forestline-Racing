@@ -88,13 +88,22 @@ export function installSharpTextures(steps) { finer = steps; const C = THREE.Sha
 export function patch(mat, fn, key) {
   mat.onBeforeCompile = (s) => {
     for (const k in U) s.uniforms[k] = U[k];
-    
     fn && fn(s);
+    if (mat.alphaToCoverage) s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1.;'); // alpha below 1 means wet, see damp()
     s.fragmentShader = 'uniform float uSSS, uNrm, uTime;\n' + sharper(s.fragmentShader);
   };
   mat.customProgramCacheKey = () => key;
   return mat;
 }
+// The picture's alpha says how wet a spot is: 1 is dry, .55 is a puddle. The last step of the picture mirrors the scene there
+export const damp = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n gl_FragColor.a = 1. - .45 * saturate( gWet );'); };
+// What years of traffic do to asphalt. q: metres across and along the road, w: place in the world. cr: the crack picture, which the ice uses too
+export const tarGLSL = `uniform sampler2D tCrk; float th( vec2 p ){ return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
+  vec3 aged( vec3 tar, vec2 q, vec2 w, float dist ){ float f = smoothstep( 130., 25., dist ); if( f < .01 ) return tar;
+    vec2 g = vec2( ( q.x + 9. ) / 3., q.y / 8. ), i = floor( g ), e = ( .5 - abs( fract( g ) - .5 ) ) * vec2( 3., 8. ) - vec2( .22, .5 + 1.6 * th( i + 4. ) ); float d = min( e.x, e.y ), on = step( th( i ), .085 ); // squares cut out and filled again
+    tar *= 1. - f * on * ( .3 * smoothstep( 0., .04, d ) + .3 * smoothstep( .07, .02, abs( d ) ) );
+    float c = texture2D( tCrk, w * .041 ).z, c2 = texture2D( tCrk, w.yx * .113 + .4 ).z; return tar * ( 1. - f * ( .5 * smoothstep( .42, .72, c ) + .22 * smoothstep( .5, .85, c2 ) * smoothstep( 45., 12., dist ) ) ); } // cracks sealed with bitumen, and finer open ones
+`;
 // Standard materials without a patch still need the uSoft uniform for the shadow function
 export const std = (o, key = 'std') => patch(new THREE.MeshStandardMaterial(o), null, key);
 
