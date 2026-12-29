@@ -43,7 +43,7 @@ import { pace, stunt } from './stunt.js';
 
 export async function init() {
   await step('Starting the renderer', 0.05);
-  game.R = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: false, powerPreference: 'high-performance' });
+  game.R = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: false, powerPreference: 'high-performance' }); game.R.debug.onShaderError = refused;
   game.R.outputColorSpace = THREE.LinearSRGBColorSpace; game.R.toneMapping = THREE.NoToneMapping; game.R.info.autoReset = false;
   const gl = (G.gl = game.R.getContext()), ext = gl.getExtension('WEBGL_debug_renderer_info'), gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
   const url = new URLSearchParams(location.search).get('q');
@@ -95,6 +95,13 @@ export function setCar() {
   game.player.setSpec(s); sound.voice(s); game.spot.color.setHex(BEAM[s.skin.beam][1]).lerp(tint.setHex(0xf4f1e6), 0.5); if (store.car !== game.carI) { store.car = game.carI; save(); }
 }
 const tint = new THREE.Color();
+// Now and then a graphics driver that is short of memory refuses to link a program and gives no reason; whatever used it would stay invisible for good.
+// So the programs are thrown away and built again a moment later, twice at most.
+let tries = 0, again = 0;
+function refused(gl, prog, vs, fs) {
+  const why = `${gl.getProgramInfoLog(prog) || ''} ${gl.getShaderInfoLog(vs) || ''} ${gl.getShaderInfoLog(fs) || ''}`.trim(); console.warn(why ? `Shader refused: ${why.slice(0, 600)}` : 'Shader refused without a reason'); if (gl.isContextLost() || again || tries >= 2) return; tries++;
+  again = setTimeout(() => { again = 0; const L = new Set(); game.scene.traverse((o) => { for (const m of o.material ? [o.material].flat() : []) L.add(m); }); L.forEach((m) => { m.dispose(); m.needsUpdate = true; }); }, 700);
+}
 // driver aids and gearbox, as saved in Settings
 export function aids() { game.player.abs = store.abs !== false; game.player.tc = store.tc !== false; game.player.manual = store.gearbox === 'manual'; }
 // `lent`: a race location's own light, not the player's choice

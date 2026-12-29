@@ -10,7 +10,7 @@ import { clamp } from './noise.js';
 import { setCar } from './main.js';
 import { pickCar } from './menu.js';
 
-const TABS = { cars: 'Cars', engine: 'Engine', paint: 'Paint', dyno: 'Dyno', builds: 'Builds' };
+const TABS = { cars: 'Cars', engine: 'Engine', drive: 'Drivetrain', handling: 'Handling', paint: 'Paint', dyno: 'Dyno', builds: 'Builds' };
 const S = { tab: 'cars', pend: null, before: null, ref: 'factory', note: {}, run: 0 }, car = () => CARS[game.carI], cur = () => game.draft || buildOf(car());
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), hex = (c) => '#' + c.toString(16).padStart(6, '0');
 export const shopTab = () => S.tab;
@@ -39,7 +39,7 @@ const mineSpec = () => specOf(car(), cur());
 function chart(a, b, part = 1) {
   const c = $('#curve'), big = S.tab === 'dyno', w = 320, h = big ? 230 : 130, q = Math.min(2, devicePixelRatio || 1); if (c.width !== w * q || c.height !== h * q) { c.width = w * q; c.height = h * q; c.style.height = h + 'px'; } const g = c.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); g.clearRect(0, 0, w, h);
   const da = derive(a), db = derive(b), red = Math.ceil(Math.max(da.red, db.red) / 1000) * 1000, mx = Math.ceil(Math.max(da.hp, db.hp, da.peak, db.peak) / 100) * 100 * 1.04, x = (r) => 30 + (r / red) * (w - 36), y = (v) => h - 16 - (v / mx) * (h - 24); g.font = '10px Bahnschrift,sans-serif'; g.lineWidth = 1; g.fillStyle = '#a9b8c4'; g.strokeStyle = 'rgba(200,222,238,.16)';
-  const st = mx > 1200 ? 400 : mx > 600 ? 200 : 100; for (let v = 0; v < mx; v += st) { g.beginPath(); g.moveTo(30, y(v)); g.lineTo(w - 6, y(v)); g.stroke(); g.textAlign = 'right'; g.fillText(v, 26, y(v) + 3); } g.textAlign = 'center'; for (let r = 2000; r <= red; r += 2000) g.fillText(r, x(r), h - 4);
+  const st = mx > 1200 ? 400 : mx > 600 ? 200 : 100; for (let v = 0; v < mx; v += st) { g.beginPath(); g.moveTo(30, y(v)); g.lineTo(w - 6, y(v)); g.stroke(); g.textAlign = 'right'; g.fillText(v, 26, y(v) + 3); } g.textAlign = 'center'; for (let r = 2000; r <= red; r += 2000) { g.textAlign = x(r) > w - 20 ? 'right' : 'center'; g.fillText(r, Math.min(x(r), w - 2), h - 4); }
   const line = (s, d, col, pw, dash) => { g.strokeStyle = col; g.lineWidth = dash ? 1.2 : 2.2; g.setLineDash(dash ? [4, 4] : []); g.beginPath(); for (let r = 1000; r <= d.red * (dash ? 1 : part); r += 50) { const t = torqueAt(s.torque, r); g.lineTo(x(r), y(pw ? ((t * r) / 9549.3) * 1.341 : t)); } g.stroke(); g.setLineDash([]); };
   if (a !== b) { line(b, db, 'rgba(255,140,95,.75)', 1, true); line(b, db, 'rgba(233,240,245,.6)', 0, true); } line(a, da, '#ff5a1f', 1); line(a, da, '#e9f0f5', 0);
 }
@@ -62,7 +62,7 @@ let soon = 0;
 function tune(k, v) { const c = car(), b = copy(cur()), L = limits(c, b)[k]; if (Math.abs(v - L.std) < L.step * 0.49) delete b.tune[k]; else b.tune[k] = v; if (game.draft) game.draft = b; else { if (!S.sliding) { S.before = { id: c.id, b: buildOf(c) }; S.sliding = 1; } if (owned(c)) keep(c, b); else game.draft = b; } clearTimeout(soon); soon = setTimeout(() => { setCar(); sheet(); if (S.tab === 'drive') gearTable(); }, 90); }
 
 // ---- the panels
-const cost = (p, have) => (p ? `<small>${money(p)}</small>` : have ? '<small>owned</small>' : '');
+const cost = (p, have) => (p ? `<small>${money(p)}</small>` : have && !store.sandbox ? '<small>owned</small>' : '');
 function options(kind, k, L, now, block) { // one row of buttons
   const c = car(), b = cur(); return `<div class="row">${L.map(([i, n]) => { const w = block ? block(i) : '', p = price(c, kind, k, i, b), on = i === now; return `<button data-key="${k}.${i}" data-kind="${kind}" data-k="${k}" data-i="${i}" aria-pressed="${on}"${w ? ' class="no" aria-disabled="true"' : ''}>${esc(n)}${on || w ? '' : cost(p, i && kind === 'part')}</button>`; }).join('')}</div>`;
 }
@@ -110,7 +110,7 @@ export function paintShop() {
   const R = $('#ref'); R.innerHTML = `<option value="factory">factory</option>${S.before && S.before.id === c.id ? '<option value="before">before the last change</option>' : ''}${ORDER.map((i) => `<option value="${i}">${esc(CARS[i].name)}</option>`).join('')}`; R.value = S.ref; if (R.selectedIndex < 0) { S.ref = 'factory'; R.value = 'factory'; } R.disabled = !!game.draft;
   $('#go').disabled = !owned(c); if (key) { const n = $(`[data-key="${CSS.escape(key)}"]`); if (n) n.focus({ preventScroll: true }); } sheet();
 }
-export function openTab(k) { if (!TABS[k]) return; dropDraft(); S.tab = k; S.note = {}; aim(''); paintShop(); $('.view[data-panel=cars]').scrollTop = 0; }
+export function openTab(k) { if (!TABS[k]) return; dropDraft(); S.tab = k; S.note = {}; game.aim = { a: k === 'cars' ? 0.12 : 0.92, z: k === 'cars' ? 1 : 0.92, y: 1.35 }; paintShop(); $('.view[data-panel=cars]').scrollTop = 0; }
 export const stepTab = (d) => { const K = Object.keys(TABS); openTab(K[(K.indexOf(S.tab) + d + K.length) % K.length]); };
 export function shopMessage(t) { S.said = t; }
 

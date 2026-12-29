@@ -19,8 +19,8 @@ export function camera(dt, menu) {
   if (menu) {
     const inG = game.world.garage, wide = innerWidth > 700; game.orbit += inG ? 0 : dt * 0.07; const A = inG ? game.aim : null; if (A) game.drag = lerp(game.drag, near(game.drag, A.a - 0.12), 1 - Math.exp(-5 * dt)); const a = inG ? 0.12 + (A ? 0 : Math.sin(game.clock * 0.16) * 0.2) + game.drag : game.orbit + game.drag, r = inG ? 7.4 * (A ? A.z : game.zoom) : 6.4 + Math.sin(game.orbit * 0.7) * 0.4;
     tmp.set(p.x + Math.sin(a) * r, inG ? (A ? A.y : 1.35) : 0, p.z + Math.cos(a) * r); if (inG) { tmp.z = clamp(tmp.z, GZ - 4.7, GZ + 8.6); tmp.x = clamp(tmp.x, GX - game.world.W + 0.5, GX + game.world.W - 0.5); } else tmp.y = Math.max(p.y + 1.15, game.world.ground(tmp.x, tmp.z, {}).h + 0.7);
-    const k = wide ? (inG ? (innerWidth > 900 ? 0.42 : 0) * (A ? A.z : 1) : 1.25) : 0; tmp2.set(p.x - Math.cos(a) * k, p.y + (wide ? 0.5 : 1.3), p.z + Math.sin(a) * k); const s = G.snapCam ? 1 : Math.min(1, dt * 5); camP.lerp(tmp, s); camT.lerp(tmp2, s); G.snapCam = false;
-    game.cam.position.copy(camP); game.cam.lookAt(camT); game.cam.fov = 46; game.cam.updateProjectionMatrix(); return;
+    const k = wide ? (inG ? (innerWidth > 900 ? 0.42 : 0) * (A ? A.z : 1) : 1.25) : 0; tmp2.set(p.x - Math.cos(a) * k, p.y + (wide ? 0.5 : inG ? -0.95 : 1.3), p.z + Math.sin(a) * k); const s = G.snapCam ? 1 : Math.min(1, dt * 5); camP.lerp(tmp, s); camT.lerp(tmp2, s); G.snapCam = false;
+    game.cam.position.copy(camP); game.cam.lookAt(camT); game.cam.fov = inG && !wide ? 62 : 46; game.cam.updateProjectionMatrix(); return;
   }
   const dir = sp > 5 && p.vF > 0 ? Math.atan2(p.vx, p.vz) : p.yaw; let dy = Math.atan2(Math.sin(dir - p.yaw), Math.cos(dir - p.yaw)); const back = keys.KeyB ? Math.PI : 0, want = p.yaw + clamp(dy, -0.9, 0.9) * 0.75; dy = Math.atan2(Math.sin(want - game.camYaw), Math.cos(want - game.camYaw)); game.camYaw = G.snapCam ? p.yaw : game.camYaw + dy * (1 - Math.exp(-(p.drift > 0.3 ? 4.2 : 6.2) * dt));
   const y = game.camYaw + back, sy = Math.sin(y), cy = Math.cos(y); game.shake *= Math.exp(-5 * dt); if (G.snapCam) feel.back = feel.lean = feel.dip = feel.dv = 0;
