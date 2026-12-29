@@ -17,7 +17,7 @@ export class GarageWorld {
 }
 export class Garage {
   constructor(R, scene, T, order, make) {
-    this.order = order; this.make = make; this.scene = scene; const n = order.length, w = (this.w = new GarageWorld(n)), W = w.W, G = (this.G = new THREE.Group()), r = rng(4); G.position.set(GX, 0, GZ); G.visible = false; scene.add(G); this.cars = [];
+    this.order = order; this.make = make; this.scene = scene; const n = order.length, w = (this.w = new GarageWorld(n)), W = w.W, G = (this.G = new THREE.Group()), r = rng(4); G.position.set(GX, 0, GZ); G.visible = false; scene.add(G); this.cars = {};
     const add = (g, m, s = false) => { const o = new THREE.Mesh(g, m); o.castShadow = s; o.receiveShadow = true; G.add(o); return o; }, vc = std({ vertexColors: true, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide }), P = [], L = [], led = (w, h, d, x, y, z, ry = 0) => L.push(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z).toNonIndexed());
     // shell: ribbed back wall, side walls, ceiling with ducts
     P.push(box(W * 2, 4.6, 0.2, 0, 2.3, -5.6, 0x6d7680), box(W * 2, 4.6, 0.2, 0, 2.3, 9.6, 0x59616a), box(0.2, 4.6, 15.4, -W, 2.3, 2, 0x636c75), box(0.2, 4.6, 15.4, W, 2.3, 2, 0x636c75), box(W * 2, 0.2, 15.4, 0, 4.7, 2, 0x3a4048), box(W * 2, 0.5, 0.06, 0, 0.25, -5.47, 0x23282d));
@@ -53,7 +53,12 @@ export class Garage {
   bayX(i) { return GX + (i - (this.order.length - 1) / 2) * BAY; }
   // light for this room; called after the sky has set its own
   light(scene, sun) { scene.environment = this.env; scene.environmentIntensity = 1.15; scene.fog.density = 0; sun.color.setRGB(...this.look.sun); sun.intensity = this.look.sunI; return this.dir.clone(); }
-  // the parked line-up is built one car per call so the menu never stalls
-  fill(sel) { const i = this.order.findIndex((_, k) => !this.cars[k]); if (i >= 0) { const c = this.make(this.order[i]); c.root.position.set(this.bayX(i), 0, GZ); c.root.rotation.y = 0.5; this.scene.add(c.root); this.cars[i] = c; } this.cars.forEach((c, k) => { c.root.visible = this.G.visible && this.order[k] !== sel; }); return i >= 0; }
-  show(v) { this.G.visible = v; for (const c of this.cars) if (c) c.root.visible = v; }
+  // Only the neighbours of the chosen car stand there: two each way, built one per call so the menu never stalls. Cars further off are taken away again, so 25 cars cost no more than five.
+  fill(sel) {
+    const at = this.order.indexOf(sel), near = (k) => Math.abs(k - at) <= 2 && k !== at; for (const k in this.cars) if (!near(+k)) { this.cars[k].dispose(); delete this.cars[k]; }
+    let i = -1; for (const d of [1, -1, 2, -2]) { const k = at + d; if (i < 0 && k >= 0 && k < this.order.length && !this.cars[k]) i = k; }
+    if (i >= 0) { const c = this.make(this.order[i]); c.root.position.set(this.bayX(i), 0, GZ); c.root.rotation.y = 0.5; c.root.visible = this.G.visible; this.scene.add(c.root); this.cars[i] = c; } return i >= 0;
+  }
+  clear() { for (const k in this.cars) this.cars[k].dispose(); this.cars = {}; }
+  show(v) { this.G.visible = v; if (!v) this.clear(); }
 }

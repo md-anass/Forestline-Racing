@@ -174,12 +174,12 @@ export function buildCar(c, lv) {
   if (lv) { const p = top(hl - 0.1, 0.001, 0.006), q = end(-1, 0, 0.93, 0.008, true); add('chrome', plainUV(new THREE.CylinderGeometry(0.036, 0.04, 0.008, 24).rotateX(0.35).translate(...p))); add('chrome', plainUV(new THREE.CylinderGeometry(0.03, 0.034, 0.008, 24).rotateX(-Math.PI / 2).translate(...q))); }
   if (c.rally) { box('trim', 0.42, 0.1, 0.36, 0, c.H + 0.045, c1 - 0.15); for (const x of [-0.42, -0.14, 0.14, 0.42]) { const y = deck(hl - 0.1) + 0.02, z = hl - 0.02; add('trim', plainUV(new THREE.LatheGeometry([[0.02, -0.1], [0.08, -0.08], [0.11, -0.01], [0.113, 0.02], [0.1, 0.024]].map(([a, b]) => new THREE.Vector2(a, b)), hi ? 28 : 14).rotateX(Math.PI / 2).translate(x, y, z))); const n = hi ? 28 : 12; strip('head', n, 4, (t, r) => { const a = t * 6.2832; return [x + Math.cos(a) * r * 0.1, y + Math.sin(a) * r * 0.1, z + 0.035 - r * r * 0.015]; }, (t, r) => lampUV(LAMP_ROWS.spot, 0.5 + Math.cos(t * 6.2832) * r * 0.5, 0.5 + Math.sin(t * 6.2832) * r * 0.5)); } }
   const g = {}; for (const k in parts) { if (!parts[k].length) continue; const tags = []; let at = 0; for (const p of parts[k]) { const n = p.attributes.position.count; if (p.userData.tag) tags.push([p.userData.tag, at, n]); at += n; p.userData = {}; } g[k] = mergeGeometries(parts[k].map((p) => { for (const a of Object.keys(p.attributes)) if (!['position', 'normal', 'uv'].includes(a)) p.deleteAttribute(a); return p; })); g[k].setAttribute('dmg', new THREE.BufferAttribute(new Float32Array(g[k].attributes.position.count), 1)); g[k].userData = { tags }; }
-  g.wheel = wheel(c, lv); g.caliper = caliper(c); g.room = [belt, c.H, c0, c3, cabW(c.H) , hw * 0.8, sed ? 0.1 : lerp(c1, c2, 0.72)]; return g;
+  g.room = [belt, c.H, c0, c3, cabW(c.H) , hw * 0.8, sed ? 0.1 : lerp(c1, c2, 0.72)]; return g;
 }
 const dark2 = (c) => c.visor || c.roofdark;
 export const rimColour = (c) => (c.rally ? 0xb98a2e : c.rim === 'mesh' || c.rim === 'five' ? 0xa9aeb4 : c.rim === 'y' && c.sedan ? 0x7f858c : 0x2f3236);
-function caliper(c) { const r = c.R * 0.73 * 0.74, g = new THREE.TorusGeometry(r, 0.034, 8, 16, 1.15).rotateY(Math.PI / 2).scale(1.9, 1, 1); return g.rotateX(-2.6).translate(c.tw * 0.03, 0, 0); }
-function wheel(c, lv) {
+export function caliper(c) { const r = c.R * 0.73 * 0.74, g = new THREE.TorusGeometry(r, 0.034, 8, 16, 1.15).rotateY(Math.PI / 2).scale(1.9, 1, 1); return g.rotateX(-2.6).translate(c.tw * 0.03, 0, 0); }
+export function wheel(c, lv) {
   const hi = lv > 1, R = c.R, w = c.tw, P = [], col = (g, h, k = 1) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, a = new Float32Array(n * 3), q = new THREE.Color(h).multiplyScalar(k); for (let i = 0; i < n; i++) q.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); P.push(g); };
   const rr = R * 0.73, V = (x, y) => new THREE.Vector2(x, y), lathe = (p) => new THREE.LatheGeometry(p, hi ? 80 : lv ? 32 : 16).rotateZ(-Math.PI / 2);
   // tyre: rounded shoulder, a step where the sidewall meets the rim

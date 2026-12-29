@@ -39,10 +39,22 @@ export function lampArt() {
 
 // Panel gaps, seen from the side (lower half of the sheet) and from above (upper half, mirrored left and right).
 // Red darkens the paint like the gap itself, green catches the light on the edge beside it.
+export const numAt = (c) => { const m = doorMid(c); return [(m + c.L / 2) / c.L, 0.3 / c.L]; }; // where the door number sits along the sheet, and half its width
+const doorMid = (c) => { const [c0, , c2] = c.cabin, f = Math.min(c0 - 0.12, c.wb / 2 + c.off - c.R - 0.12), b = c.sedan && !c.coupe ? -0.12 : c2 + 0.12; return (f + b) / 2; };
+// Lettering and stripes go into the blue channel and take the second colour. The sheet covers the whole car, so a drawing runs on from bonnet to roof to boot.
+function livery(g, c, S, H, X, Ys, Yt) {
+  const k = c.skin.livery, hl = c.L / 2; g.fillStyle = '#f0f'; const poly = (Y, p) => { g.beginPath(); p.forEach(([z, y], i) => (i ? g.lineTo(X(z), Y(y)) : g.moveTo(X(z), Y(y)))); g.closePath(); g.fill(); }, box = (Y, z0, z1, a, b) => poly(Y, [[z0, a], [z1, a], [z1, b], [z0, b]]);
+  if (k === 1) { box(Yt, hl, -hl, 0.08, 0.27); box(Yt, hl, -hl, 0.3, 0.325); box(Ys, hl, -hl, 0.27, 0.3); }
+  else if (k === 2) { poly(Ys, [[hl, 0.62], [0.2, 0.5], [-hl, 0.3], [-hl, 0.62], [-hl + 0.7, 0.84], [-0.3, 0.6]]); poly(Ys, [[hl, 0.7], [0.1, 0.62], [-0.9, 0.86], [-0.7, 0.86], [0.2, 0.66]]); poly(Yt, [[hl, 0.62], [0.9, 0.86], [0.9, 0.99], [hl, 0.8]]); }
+  else if (k === 3) { const m = doorMid(c), y = 0.56; g.beginPath(); g.ellipse(X(m), Ys(y), (0.27 / c.L) * S, (0.27 / 1.3) * H, 0, 0, 7); g.fill(); box(Yt, hl, -hl, 0, 0.13); g.save(); g.translate(X(m), Ys(y)); g.scale((1.3 / H / (c.L / S)) || 1, 1); g.fillStyle = '#f00'; g.font = `700 ${Math.round((0.36 / 1.3) * H)}px Bahnschrift, Arial Narrow, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(c.skin.num), 0, H * 0.014); g.restore(); }
+  else if (k === 4) { for (let i = 0; i < 9; i++) { const z = hl - 0.5 - i * 0.44, w = 0.34 - i * 0.02; box(Ys, z, z - w, 0.2, 0.2 + 0.09 * (9 - i) * 0.5 + 0.1); } box(Yt, hl, hl - 1.1, 0.0, 0.5); box(Yt, 0.1, -0.6, 0.5, 1); box(Yt, -hl + 0.5, -hl, 0.0, 0.9); }
+  else if (k === 5) { const R = (i) => { const s = Math.sin(i * 127.1 + 31.7) * 43758.5; return s - Math.floor(s); }; for (let i = 0; i < 26; i++) { const z = lerp(-hl, hl, R(i)), y = lerp(0.2, 1.0, R(i + 50)), w = 0.25 + R(i + 90) * 0.6, h = 0.08 + R(i + 130) * 0.2; poly(Ys, [[z, y], [z + w, y + h * 0.5], [z + w * 0.7, y - h * 0.4], [z - w * 0.2, y - h]]); const a = R(i + 170); poly(Yt, [[z, a], [z + w, a + h], [z + w * 0.6, a - h * 0.7]]); } }
+}
 export function panels(c) {
   const S = 2048, H = 512, cv = document.createElement('canvas'); cv.width = S; cv.height = H * 2; const g = cv.getContext('2d'), hl = c.L / 2, [c0, c1, c2, c3] = c.cabin, wz = [c.wb / 2 + c.off, -c.wb / 2 + c.off];
   g.fillStyle = '#f00'; g.fillRect(0, 0, S, H * 2);
   const X = (z) => ((z + hl) / c.L) * S, Ys = (y) => H * 2 - ((y - 0.1) / 1.3) * H, Yt = (a) => H - a * H;
+  if (c.skin && c.skin.livery) { g.save(); livery(g, c, S, H, X, Ys, Yt); g.restore(); }
   const draw = (Y, pts, close, w = 4) => { for (const [dx, dy, col, lw] of [[1.5, 2.6, '#ff0', w * 0.8], [0, 0, '#000', w]]) { g.strokeStyle = col; g.lineWidth = lw; g.lineJoin = 'round'; g.beginPath(); pts.forEach((p, i) => { const q = [X(p[0]) + dx, Y(p[1]) + dy]; if (!i) g.moveTo(...q); else if (p.length > 2) g.quadraticCurveTo(X(p[2]) + dx, Y(p[3]) + dy, ...q); else g.lineTo(...q); }); if (close) g.closePath(); g.stroke(); } };
   const side = (p, cl, w) => draw(Ys, p, cl, w), top = (p, cl, w) => draw(Yt, p, cl, w), low = c.low;
   // doors

@@ -34,4 +34,41 @@ export const SPECS = {
     gears: [3.4, 2.19, 1.63, 1.29, 1.03, 0.84, 0.68], final: 3.45, eff: 0.9, shift: 0.09, awd: 0, lsd: 0.5, cda: 0.8, cla: 1.2, crr: 0.013, fr: 2.0, rr: 2.05, damp: 0.75, arb: [28, 20], grip: 1.14, ice: 0.85, drift: 1.12, brk: 1.62, bias: 0.6 },
   brenner: { engine: '4.0 V8 twin-turbo', mass: 1880, wf: 0.54, cg: 0.53, spin: 1.04, torque: [[1000, 340], [1800, 680], [5500, 680], [6000, 630], [6800, 540], [7200, 440]], idle: 750, ie: 0.2,
     gears: [4.2, 2.6, 1.75, 1.32, 1.02, 0.82, 0.66], final: 3.2, eff: 0.86, shift: 0.12, awd: 0.38, lsd: 0.45, cda: 0.75, cla: 0.12, crr: 0.013, fr: 1.65, rr: 1.7, damp: 0.7, arb: [26, 22], grip: 1.09, ice: 1.1, drift: 1.05, brk: 1.50, bias: 0.61 },
+  // ---- added in Phase 2.8
+  ravager: { engine: '6.2 V8 supercharged', mass: 2010, wf: 0.57, cg: 0.55, spin: 1.06, torque: [[1000, 480], [2000, 700], [4000, 880], [4800, 881], [6000, 820], [6400, 700]], idle: 700, ie: 0.3,
+    gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1.0, 0.84, 0.67], final: 2.62, eff: 0.88, shift: 0.14, awd: 0, lsd: 0.4, cda: 0.84, cla: 0.1, crr: 0.014, fr: 1.5, rr: 1.55, damp: 0.66, arb: [24, 15], grip: 1.02, ice: 0.88, drift: 1.25, brk: 1.42, bias: 0.63 },
+  dominion: { engine: '7.0 V8 big-block', mass: 1760, wf: 0.56, cg: 0.55, spin: 1.05, torque: [[1000, 480], [2200, 600], [3200, 660], [4000, 650], [5000, 560], [5800, 430]], idle: 750, ie: 0.32,
+    gears: [2.66, 1.91, 1.39, 1.0], final: 3.54, eff: 0.86, shift: 0.28, awd: 0, lsd: 0.25, cda: 0.95, cla: 0, crr: 0.016, fr: 1.35, rr: 1.4, damp: 0.58, arb: [16, 9], grip: 0.92, ice: 0.85, drift: 1.28, brk: 1.2, bias: 0.65 },
+  calder: { engine: '5.5 V8 flat-plane', mass: 1560, wf: 0.4, cg: 0.44, spin: 0.95, torque: [[1000, 320], [2500, 440], [4500, 560], [6300, 623], [7500, 600], [8400, 565], [8600, 480]], idle: 900, ie: 0.13,
+    gears: [2.91, 1.96, 1.45, 1.13, 0.91, 0.74, 0.6], final: 4.7, eff: 0.9, shift: 0.06, awd: 0, lsd: 0.55, cda: 0.74, cla: 0.9, crr: 0.013, fr: 2.05, rr: 2.2, damp: 0.76, arb: [27, 21], grip: 1.16, ice: 0.86, drift: 1.0, brk: 1.64, bias: 0.57 },
+  regent: { engine: '6.2 V8 supercharged', mass: 1870, wf: 0.53, cg: 0.52, spin: 1.03, torque: [[1000, 480], [2000, 760], [3600, 893], [5000, 850], [6400, 740], [6600, 620]], idle: 700, ie: 0.27,
+    gears: [4.7, 2.99, 2.15, 1.77, 1.52, 1.28, 1.0, 0.85, 0.69], final: 2.85, eff: 0.89, shift: 0.1, awd: 0, lsd: 0.5, cda: 0.78, cla: 0.25, crr: 0.013, fr: 1.7, rr: 1.75, damp: 0.72, arb: [26, 19], grip: 1.08, ice: 0.95, drift: 1.1, brk: 1.52, bias: 0.61 },
+  saetta: { engine: '5.2 V10', mass: 1540, wf: 0.43, cg: 0.43, spin: 0.95, torque: [[1000, 320], [3000, 460], [5000, 540], [6500, 565], [8000, 545], [8700, 460]], idle: 950, ie: 0.15,
+    gears: [3.1, 2.19, 1.63, 1.29, 1.03, 0.84, 0.69], final: 4.35, eff: 0.87, shift: 0.06, awd: 0.32, lsd: 0.55, cda: 0.72, cla: 0.8, crr: 0.013, fr: 2.1, rr: 2.25, damp: 0.76, arb: [28, 23], grip: 1.16, ice: 0.94, drift: 0.95, brk: 1.64, bias: 0.57 },
+  volanta: { engine: '4.0 V8 twin-turbo hybrid', mass: 1620, wf: 0.45, cg: 0.42, spin: 0.95, torque: [[500, 780], [2500, 980], [6000, 1000], [7500, 920], [8000, 760]], idle: 950, ie: 0.18,
+    gears: [3.08, 2.19, 1.63, 1.29, 1.05, 0.87, 0.7], final: 3.85, eff: 0.88, shift: 0.05, awd: 0.3, lsd: 0.6, cda: 0.74, cla: 1.2, crr: 0.013, fr: 2.25, rr: 2.4, damp: 0.78, arb: [31, 25], grip: 1.19, ice: 0.9, drift: 0.9, brk: 1.72, bias: 0.57 },
+  ardent: { engine: '4.0 V8 twin-turbo', mass: 1340, wf: 0.42, cg: 0.41, spin: 0.92, torque: [[1000, 330], [2200, 600], [3500, 780], [6500, 770], [7500, 720], [8200, 580]], idle: 900, ie: 0.13,
+    gears: [3.05, 2.17, 1.61, 1.28, 1.02, 0.84, 0.68], final: 4.1, eff: 0.9, shift: 0.05, awd: 0, lsd: 0.55, cda: 0.82, cla: 1.6, crr: 0.014, fr: 2.35, rr: 2.5, damp: 0.79, arb: [30, 24], grip: 1.21, ice: 0.8, drift: 0.95, brk: 1.78, bias: 0.57 },
+  cup: { engine: '4.0 flat-six', mass: 1430, wf: 0.39, cg: 0.44, spin: 1.0, torque: [[1000, 280], [3000, 390], [5000, 450], [6300, 465], [8500, 430], [9000, 370]], idle: 900, ie: 0.12,
+    gears: [3.75, 2.38, 1.72, 1.34, 1.11, 0.96, 0.84], final: 3.97, eff: 0.92, shift: 0.05, awd: 0, lsd: 0.55, cda: 0.84, cla: 1.7, crr: 0.014, fr: 2.3, rr: 2.5, damp: 0.79, arb: [32, 22], grip: 1.2, ice: 0.82, drift: 0.9, brk: 1.74, bias: 0.54 },
+  raiden: { engine: '3.8 V6 twin-turbo', mass: 1760, wf: 0.54, cg: 0.49, spin: 1.0, torque: [[1000, 300], [2200, 580], [3300, 633], [5800, 628], [6800, 560], [7100, 460]], idle: 800, ie: 0.17,
+    gears: [4.06, 2.3, 1.59, 1.25, 1.0, 0.8], final: 3.7, eff: 0.86, shift: 0.1, awd: 0.4, lsd: 0.55, cda: 0.73, cla: 0.4, crr: 0.013, fr: 1.9, rr: 1.95, damp: 0.74, arb: [27, 23], grip: 1.12, ice: 1.1, drift: 0.98, brk: 1.56, bias: 0.6 },
+  akari: { engine: '3.0 straight-six twin-turbo', mass: 1520, wf: 0.52, cg: 0.48, spin: 1.0, torque: [[1000, 220], [2000, 400], [3000, 470], [4500, 480], [5600, 440], [6800, 330]], idle: 750, ie: 0.17,
+    gears: [3.83, 2.36, 1.69, 1.31, 1.0, 0.79], final: 3.27, eff: 0.9, shift: 0.16, awd: 0, lsd: 0.4, cda: 0.66, cla: 0.2, crr: 0.013, fr: 1.65, rr: 1.7, damp: 0.7, arb: [23, 17], grip: 1.04, ice: 0.92, drift: 1.18, brk: 1.44, bias: 0.61 },
+  brennerc: { engine: '3.0 straight-six twin-turbo', mass: 1725, wf: 0.52, cg: 0.49, spin: 1.0, torque: [[1000, 320], [2600, 650], [5900, 650], [6250, 615], [7200, 460]], idle: 750, ie: 0.17,
+    gears: [4.7, 3.13, 2.1, 1.67, 1.29, 1.0, 0.82, 0.64], final: 3.15, eff: 0.9, shift: 0.09, awd: 0, lsd: 0.5, cda: 0.76, cla: 0.35, crr: 0.013, fr: 1.85, rr: 1.9, damp: 0.74, arb: [27, 20], grip: 1.12, ice: 0.92, drift: 1.12, brk: 1.56, bias: 0.6 },
+  eisen: { engine: '1.6 V6 turbo hybrid', mass: 1690, wf: 0.46, cg: 0.4, spin: 0.92, torque: [[500, 700], [4000, 820], [8000, 830], [10000, 760], [11000, 620]], idle: 1200, ie: 0.09,
+    gears: [3.4, 2.5, 1.95, 1.56, 1.28, 1.07, 0.92], final: 4.2, eff: 0.88, shift: 0.05, awd: 0.35, lsd: 0.6, cda: 0.88, cla: 2.3, crr: 0.015, fr: 2.55, rr: 2.65, damp: 0.82, arb: [34, 28], grip: 1.24, ice: 0.8, drift: 0.85, brk: 1.86, bias: 0.57 },
+  lindau: { engine: '2.5 five-cylinder turbo', mass: 1570, wf: 0.59, cg: 0.52, spin: 1.0, torque: [[1000, 250], [2200, 500], [5600, 500], [6500, 425], [7000, 340]], idle: 800, ie: 0.15,
+    gears: [3.56, 2.34, 1.65, 1.24, 0.97, 0.78, 0.64], final: 4.05, eff: 0.86, shift: 0.08, awd: 0.5, lsd: 0.45, cda: 0.74, cla: 0.15, crr: 0.013, fr: 1.75, rr: 1.8, damp: 0.72, arb: [23, 24], grip: 1.07, ice: 1.15, drift: 0.88, brk: 1.48, bias: 0.62 },
+};
+// What each engine is, apart from its torque curve. The workshop needs this to know what fits where and what may be bolted on; the sound is built from it too.
+// cyl cylinders | lay how they stand: i in line, v, w, flat | kg weight of the whole unit | asp breathing: na, turbo, twin, quad, sc supercharger | pb factory boost, bar | hyb electric motors built in
+// at where it sits: front, mid, rear, cross (sideways over the driven front wheels) | bay the longest engine that fits: 1 four or five in line or flat four, 2 six, 3 V8, 4 V10 or V12, 5 W16
+const U = (cyl, lay, kg, at, bay, asp = 'na', pb = 0, hyb = 0) => ({ cyl, lay, kg, at, bay, asp, pb, hyb });
+export const UNITS = {
+  kestrel: U(8, 'v', 195, 'mid', 3), nordwind: U(6, 'flat', 230, 'rear', 2, 'twin', 1), corsair: U(12, 'v', 260, 'front', 4), meridian: U(6, 'v', 185, 'cross', 2, 'turbo', 1), halden: U(8, 'v', 215, 'front', 3), varg: U(4, 'flat', 150, 'front', 2, 'turbo', 1),
+  aurelion: U(16, 'w', 420, 'mid', 5, 'quad', 1), njord: U(8, 'v', 200, 'mid', 3, 'twin', 1, 1), rossano: U(8, 'v', 200, 'mid', 3, 'twin', 1), torrente: U(12, 'v', 235, 'mid', 4), valken: U(8, 'v', 210, 'front', 4, 'twin', 1), brenner: U(8, 'v', 220, 'front', 3, 'twin', 1),
+  ravager: U(8, 'v', 275, 'front', 4, 'sc', 0.75), dominion: U(8, 'v', 290, 'front', 4), calder: U(8, 'v', 200, 'mid', 3), regent: U(8, 'v', 260, 'front', 3, 'sc', 0.65), saetta: U(10, 'v', 215, 'mid', 4), volanta: U(8, 'v', 205, 'mid', 3, 'twin', 1, 1), ardent: U(8, 'v', 190, 'mid', 3, 'twin', 1),
+  cup: U(6, 'flat', 190, 'rear', 2), raiden: U(6, 'v', 205, 'front', 3, 'twin', 1), akari: U(6, 'i', 210, 'front', 3, 'twin', 1), brennerc: U(6, 'i', 195, 'front', 3, 'twin', 1), eisen: U(6, 'v', 180, 'mid', 2, 'turbo', 1, 1), lindau: U(5, 'i', 160, 'front', 2, 'turbo', 1),
 };

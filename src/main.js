@@ -20,7 +20,7 @@ import { Snowfall, Spray, Tracks, Chips } from './particles.js';
 import { Post } from './post.js';
 import { Breaks } from './breaks.js';
 import { Demolition } from './arena.js';
-import { CARS, COLORS, makeCar } from './cars.js';
+import { CARS, COLORS, cacheInfo, makeCar } from './cars.js';
 import { Vehicle } from './physics.js';
 import { bumpCars, crumple, poseV } from './drivers.js';
 import { Solids } from './solids.js';
@@ -33,6 +33,8 @@ import { Garage } from './garage.js';
 import { buildUI, setFx, showCar, view } from './menu.js';
 import { parkInside, raceUpdate, startEvent, toMenu } from './race.js';
 import { attachKit } from './kits.js';
+import { mine, openBuilds, specOf } from './build.js';
+import { BEAM } from './parts.js';
 import { input } from './input.js';
 import { blobs, dynAt, effects, ripples } from './effects.js';
 import { camera } from './camera.js';
@@ -62,8 +64,8 @@ export async function init() {
   G.gates = new THREE.InstancedMesh(markerGeo(), markerMat(), 120); G.gates.count = 0; G.gates.frustumCulled = false; game.scene.add(G.gates);
   G.arch = arch(); G.arch.visible = false; game.scene.add(G.arch); G.brk = new Breaks(game.scene, game.world, G.city, G.props, G.gates, { spray: game.spray, sound, eye: () => game.cam.position }); G.solids = new Solids(game.scene, game.world, G.props.parked); G.debris = new Debris(game.scene); G.glow = new Glow(game.scene); G.chips = new Chips(game.scene); G.cull = new Cull(game.scene.children, 95, game.q.see); const br = G.brk.reset.bind(G.brk); G.brk.reset = () => { br(); G.solids.reset(); G.debris.clear(); G.chips.clear(); };
   game.demo = new Demolition({ scene: game.scene, T: game.T, U, CARS, COLORS, makeCar, Vehicle, poseV, crumple, sound, flash, shake: (v) => { game.shake = Math.max(game.shake, v); }, snap: () => { G.snapCam = true; game.tracks.clear(); }, done: demoDone });
-  await step('Opening the garage', 0.86); game.garage = new Garage(game.R, game.scene, game.T, ORDER, (i) => makeCar(CARS[i], CARS[i].color, { fancy: game.q.fancy }));
-  game.carI = clamp(store.car | 0, 0, CARS.length - 1); game.colI = store.color ?? -1; game.time = TIMES[store.time] ? store.time : 'dawn';
+  openBuilds(); await step('Opening the garage', 0.86); game.garage = new Garage(game.R, game.scene, game.T, ORDER, (i) => { const s = specOf(CARS[i]); return makeCar(s, s.paint, { fancy: game.q.fancy }); });
+  game.carI = clamp(store.car | 0, 0, CARS.length - 1); game.time = TIMES[store.time] ? store.time : 'dawn';
   game.player = new Vehicle(CARS[game.carI], game.world); aids(); G.map = drawMap();
   setCar(); setTime(game.time); buildUI(); if (game.qk === 'low') { setFx('blur', 0); $('[data-fx=blur]').checked = false; } resize(); addEventListener('resize', resize); toMenu();
   await step('Warming up shaders', 0.95); frame(performance.now(), true);
@@ -86,8 +88,12 @@ export function arch() {
   const b = new THREE.Mesh(new THREE.BoxGeometry(17, 1.5, 0.4), m); b.position.y = 6.2; b.castShadow = true; g.add(b);
   for (const s of [-1, 1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(16.4, 1.3), new THREE.MeshBasicMaterial({ map: t })); f.position.set(0, 6.2, s * 0.22); f.rotation.y = s < 0 ? Math.PI : 0; g.add(f); } return g;
 }
-export const colorOf = (i) => (game.colI < 0 ? CARS[i].color : COLORS[game.colI]);
-export function setCar() { game.car && game.car.dispose(); const c = CARS[game.carI]; game.car = makeCar(c, colorOf(game.carI), { player: true, fancy: true, hi: true }); game.scene.add(game.car.root); if (game.event === 'demo') attachKit(game.car, game.kit); game.player.setSpec(c); store.car = game.carI; store.color = game.colI; save(); }
+// The player's car with everything that is fitted to it. The model is only built again when its shape changed; paint, tint and ride height are changed on the car as it stands.
+export function setCar() {
+  const s = mine(), k = [s.gk, s.wk, s.W].join(); if (game.car && game.car.look === k) game.car.dress(s); else { game.car && game.car.dispose(); game.car = makeCar(s, s.paint, { player: true, fancy: true, hi: true }); game.car.look = k; game.scene.add(game.car.root); if (game.event === 'demo') attachKit(game.car, game.kit); }
+  game.player.setSpec(s); sound.voice(s); game.spot.color.setHex(BEAM[s.skin.beam][1]).lerp(tint.setHex(0xf4f1e6), 0.5); if (store.car !== game.carI) { store.car = game.carI; save(); }
+}
+const tint = new THREE.Color();
 // driver aids and gearbox, as saved in Settings
 export function aids() { game.player.abs = store.abs !== false; game.player.tc = store.tc !== false; game.player.manual = store.gearbox === 'manual'; }
 // `lent`: a race location's own light, not the player's choice
@@ -135,5 +141,5 @@ export function frame(now, warm) {
   if (!warm) { game.hist.push(real); if (game.hist.length > 40 || (game.histT > 3 && game.hist.length > 8)) { const m = game.hist.slice().sort((x, y) => x - y)[game.hist.length >> 1]; game.fps = 1 / m; game.hist = []; game.histT = 0; if (document.visibilityState === 'visible' && !G.lock && game.qk !== 'low' && !G.told && (game.slow = m > 1 / 15 ? game.slow + 1 : 0) >= 3) { G.told = true; $('#slow').hidden = false; } $('#fps').textContent = `${Math.round(game.fps)} fps`; if (document.visibilityState === 'visible' && !G.lock) { /* a slow moment while a place loads must not leave the picture soft for good */ game.adapt = m > 1 / 25 ? Math.min(0, game.adapt) - 1 : m < 1 / 31 ? Math.max(0, game.adapt) + 1 : 0; const least = game.qk === 'low' ? 0.86 : 0.76; if (game.adapt <= -3 && game.dyn > least) { scaleTo(Math.max(least, game.dyn - 0.12)); game.adapt = 0; } else if (game.adapt >= 4 && game.dyn < 1) { scaleTo(Math.min(1, game.dyn + 0.07)); game.adapt = 0; } } } }
 }
 window.modeState = () => ({ mode: game.mode, cops: game.cops.map((c) => [c.v.x | 0, c.v.z | 0, +c.v.speed.toFixed(1)]), ghost: game.ghost && { n: game.ghost.n, play: !!game.ghost.play } });
-window.game = { G, startEvent, setTime, toMenu, setFx, frame, scaleTo, stunt, get s() { return { modeK: game.modeK, mapK: game.mapK, viewK: game.viewK, garage: game.garage, player: game.player, car: game.car, race: game.race, rivals: game.rivals, fps: game.fps, dyn: game.dyn, qk: game.qk, info: game.R.info, cam: game.cam, world: game.world, terrain: game.terrain, lakes: game.lakes, forest: game.forest, state: game.state, demo: game.demo, ctl, post: game.post, R: game.R }; }, view, setCar: (i) => { game.carI = i; game.colI = -1; setCar(); if (game.world.garage) parkInside(); showCar(); }, orbit: (o) => { game.orbit = o; }, camMode: (m) => { game.camMode = m; } };
+window.game = { G, startEvent, setTime, toMenu, setFx, frame, scaleTo, stunt, get s() { return { modeK: game.modeK, mapK: game.mapK, viewK: game.viewK, garage: game.garage, player: game.player, car: game.car, race: game.race, rivals: game.rivals, fps: game.fps, dyn: game.dyn, qk: game.qk, info: game.R.info, cam: game.cam, world: game.world, terrain: game.terrain, lakes: game.lakes, forest: game.forest, state: game.state, demo: game.demo, ctl, post: game.post, R: game.R }; }, view, cacheInfo, setCar: (i) => { game.carI = i; game.draft = null; setCar(); if (game.world.garage) parkInside(); showCar(); }, orbit: (o) => { game.orbit = o; }, camMode: (m) => { game.camMode = m; } };
 init().catch((e) => { console.error(e); $('#loadtext').textContent = `Could not start: ${e.message}. The game needs a browser with WebGL 2.`; });

@@ -51,7 +51,7 @@ export const game = {
   fps: 60,
   orbit: 0.6,
   carI: 0,
-  colI: 0,
+  draft: null, // a build being tried on in the workshop, not yet paid for
   histT: 0,
   slow: 0,
   openWorld: null,

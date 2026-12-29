@@ -21,11 +21,11 @@ export function derive(s) {
   // change up where the next gear pulls harder; change down a little below the speed where the lower one would
   const up = ratio.map((g, i) => { const n = ratio[i + 1]; if (!n) return Infinity; for (let r = red * 0.5; r < red * 0.985; r += 25) if (torqueAt(T, (r * n) / g) * n > torqueAt(T, r) * g) return r; return red * 0.985; });
   const down = ratio.map((g, i) => (i ? up[i - 1] * (g / ratio[i - 1]) * 0.88 : 0));
-  const pull = (v) => { let f = 0; for (const g of ratio) { const r = (v / s.R) * g * RPM; if (r <= red) f = Math.max(f, (torqueAt(T, Math.max(r, s.idle)) * pw * g * s.eff) / s.R); } return f / s.mass; }, drag = (v) => (RHO * s.cda * v * v) / s.mass + s.crr * G;
+  const pull = (v) => { let f = 0; for (const g of ratio) { const r = (v / s.R) * g * RPM; if (r <= red) f = Math.max(f, (Math.min(torqueAt(T, Math.max(r, s.idle)) * pw, s.hold || Infinity) * g * s.eff) / s.R); } return f / s.mass; }, drag = (v) => (RHO * s.cda * v * v) / s.mass + s.crr * G;
   let top = 10; while (top < 160 && pull(top) > drag(top)) top += 0.05;
   const a = s.wb * (1 - s.wf), b = s.wb * s.wf, wf = 2 * Math.PI * s.fr, wr = 2 * Math.PI * s.rr;
   d = { red, kw, hp: kw * 1.341, peak, ratio, up, down, pull, drag, top, a, b, n0: [(G * s.wf) / 2, (G * (1 - s.wf)) / 2], sag: [G / (wf * wf), G / (wr * wr)], k: [(wf * wf * s.wf) / 2, (wr * wr * (1 - s.wf)) / 2], c: [s.damp * wf * s.wf, s.damp * wr * (1 - s.wf)], kz: a * b * s.spin, kp: a * b * s.spin * 0.96, kr: 0.14 * s.W * s.W, launch: Math.min(red * 0.62, Math.max(2200, T.find((p) => p[1] > peak / pw * 0.86)[0])),
-    free: clamp(0.3 + (s.drift - 0.8) * 1.0, 0.3, 0.85), esc: Math.max(0.09, 0.07 + (s.drift - 0.8) * 0.25), rack: clamp(1.12 - (s.mass - 1480) / 2600 + (s.fr - 1.9) * 0.12, 0.8, 1.2), send: clamp((s.drift - 0.8) * 4), rear: (s.awd >= 1 ? 1.0 : 1.1) - 0.1 * (s.drift - 0.8), lag: /turbo/.test(s.engine) && !/hybrid/.test(s.engine) ? 0.45 : 0, drive: s.awd <= 0 ? 'RWD' : s.awd >= 1 ? 'FWD' : 'AWD' };
+    free: clamp(0.3 + (s.drift - 0.8) * 1.0, 0.3, 0.85), esc: Math.max(0.09, 0.07 + (s.drift - 0.8) * 0.25), rack: clamp(1.12 - (s.mass - 1480) / 2600 + (s.fr - 1.9) * 0.12, 0.8, 1.2) * (s.quick || 1), send: clamp((s.drift - 0.8) * 4), rear: (s.awd >= 1 ? 1.0 : 1.1) - 0.1 * (s.drift - 0.8), lag: s.lag ?? (/turbo/.test(s.engine) && !/hybrid/.test(s.engine) ? 0.45 : 0), spool: s.spool || 1, hold: s.hold ? s.hold : Infinity, drive: s.awd <= 0 ? 'RWD' : s.awd >= 1 ? 'FWD' : 'AWD' };
   cache.set(s, d); return d;
 }
 // A car's figures, driven rather than stated: the same simulation the game uses, on level dry asphalt
@@ -34,12 +34,21 @@ export function bench(s) {
   while (v.speed < 27.78 && t < 30) { v.step(dt, c); t += dt; } c.throttle = 0; c.brake = 1; const z = v.z; let n = 0; while (v.speed > 0.7 && n++ < 1200) v.step(dt, c);
   return (d.bench = { t100: t, stop: v.z - z, top: d.top * 3.6, hp: d.hp });
 }
+// The longer test for the workshop: 0-200, a steady bend, how quickly the car answers the wheel, and the fourth hard stop in a row from 200 km/h
+export function trial(s) {
+  const d = derive(s); if (d.trial) return d.trial; const dt = 1 / 120, v = new Vehicle(s, FLAT), c = { throttle: 1, brake: 0, steer: 0, hand: false }, r = { ...bench(s) }; let t = 0;
+  while (v.speed < 55.56 && t < 40) { v.step(dt, c); t += dt; } r.t200 = v.speed >= 55.5 ? t : 0; r.wheelHp = d.hp * s.eff;
+  const at = (kmh) => { v.reset(0, 0, 0); v.vz = v.speed = v.vF = kmh / 3.6; c.brake = c.steer = c.throttle = 0; }; // from rolling straight ahead
+  at(100); r.turn = 0; let g = 0, m = 0; for (let i = 0; i < 420; i++) { c.steer = Math.min(1, c.steer + dt * 5.2 * d.rack / 1.66); c.throttle = clamp((27.78 - v.speed) * 0.5); v.step(dt, c); if (!r.turn && Math.abs(v.r * v.speed) > 6) r.turn = (i + 1) * dt; if (i > 240) { g += Math.abs(v.r) * v.speed; m++; } } r.g = g / m / G;
+  at(60); g = m = 0; for (let i = 0; i < 360; i++) { c.steer = Math.min(1, i / 40); c.throttle = clamp((16.67 - v.speed) * 0.5); v.step(dt, c); if (i > 200) { g += Math.abs(v.r) * v.speed; m++; } } r.g60 = g / m / G;
+  let disc = [60, 60]; for (let k = 0; k < 4; k++) { at(200); v.disc = disc; let i = 0; c.brake = 1; while (v.speed > 0.7 && i++ < 1600) v.step(dt, c); r[k ? 'hot' : 'cold'] = v.z; disc = v.disc.map((q) => 20 + (q - 20) * 0.9); } return (d.trial = r);
+}
 export class Vehicle {
   constructor(spec, world) { this.hits = []; this.nl = []; this.nc = 0; this.w = world; this.abs = this.tc = true; this.manual = false; this.wh = [0, 1, 2, 3].map(() => ({ h: 0, c: 0, n: 0, surf: 0, x: 0, z: 0, off: 0, slip: 0, om: 0, rot: 0, k: 0 })); this.setSpec(spec); this.reset(0, 0, 0); }
   setSpec(s) { this.s = s; const d = (this.d = derive(s)); this.a = d.a; this.b = d.b; this.tr = s.W / 2 - s.tw / 2 - 0.02; this.im = 1 / s.mass; this.iI = 1 / (s.mass * d.kz); this.hl = s.L / 2; this.hw = s.W / 2; this.tall = s.H * 0.8; if (this.g > s.gears.length) this.g = s.gears.length; }
   reset(x, z, yaw) {
     this.x = x; this.z = z; this.yaw = yaw; this.vx = this.vz = this.vy = this.r = this.steer = 0; this.y = this.w.ground(x, z, o).h; this.surf = o.surf; this.rd = o.rd; const d = this.d;
-    this.undo = this.speed = this.braking = this.vF = this.vS = this.slip = this.wspin = this.ax = this.ay = this.vp = this.vr = 0; this.air = false; this.bump = 0; this.g = this.gear = 1; this.rpm = this.s.idle / d.red; this.erpm = this.s.idle; this.landed = 0; this.drift = this.rear = this.tail = 0; this.fa = this.s.awd; this.wheelRot = 0; this.airT = 0; this.shiftT = this.hold = 0; this.want = 0; this.fresh = true; this.rest = REST; this.back = this.line = false; this.boost = this.mid = this.lock = 0; this.gx = 1e9; this.gz = this.crushed = 0;
+    this.undo = this.speed = this.braking = this.vF = this.vS = this.slip = this.wspin = this.ax = this.ay = this.vp = this.vr = 0; this.air = false; this.bump = 0; this.g = this.gear = 1; this.rpm = this.s.idle / d.red; this.erpm = this.s.idle; this.landed = 0; this.drift = this.rear = this.tail = 0; this.fa = this.s.awd; this.wheelRot = 0; this.airT = 0; this.shiftT = this.hold = 0; this.want = 0; this.fresh = true; this.rest = REST; this.back = this.line = false; this.boost = this.mid = this.lock = 0; this.disc = [60, 60]; this.fade = [1, 1]; this.soak = [0, 0]; this.water = 80; this.cook = 1; this.gx = 1e9; this.gz = this.crushed = 0;
     const sy = Math.sin(yaw), cy = Math.cos(yaw); this.wh.forEach((w, i) => { const f = i < 2 ? 0 : 1, lz = f ? -this.b : this.a, lx = i % 2 ? -this.tr : this.tr; w.h = this.w.ground(x + sy * lz + cy * lx, z + cy * lz - sy * lx, o).h; w.c = d.sag[f]; w.n = d.n0[f]; w.off = w.slip = w.om = w.k = 0; });
     const h = this.wh.map((w) => w.h); this.pitch = Math.atan((h[0] + h[1] - h[2] - h[3]) / 2 / this.s.wb); this.y = (h[2] + h[3]) / 2 + Math.sin(this.pitch) * this.b; this.roll = Math.atan((h[0] + h[2] - h[1] - h[3]) / 2 / (2 * this.tr));
   }
@@ -56,8 +65,8 @@ export class Vehicle {
     }
     this.gear = rev ? 0 : this.g; const ratio = d.ratio[rev ? 0 : this.g - 1], wr = Math.abs(om) * ratio * RPM, slipTo = lerp(s.idle, d.launch, thr); // below this the clutch slips
     const tgt = Math.max(wr, slipTo); this.erpm += clamp(Math.min(tgt, d.red * 1.03) - this.erpm, -d.red * 7 * dt, d.red * 9 * dt); this.ratio = ratio; this.locked = wr >= slipTo;
-    const bite = this.shiftT > 0 ? clamp(1 - this.shiftT / s.shift / 0.4) : 1; if (!bite) return 0; const pw = s.power || 1; let t = wr > d.red ? 0 : torqueAt(s.torque, Math.max(wr, slipTo)) * pw * thr * (1 - d.lag * (1 - this.boost));
-    if (d.lag) this.boost += (thr - this.boost) * Math.min(1, dt * (thr < this.boost ? 2 : 1.2 + 8 * (this.erpm / d.red) ** 2)); // exhaust-driven: quick at high revs, slow at low ones
+    const bite = this.shiftT > 0 ? clamp(1 - this.shiftT / s.shift / 0.4) : 1; if (!bite) return 0; const pw = s.power || 1; let t = wr > d.red ? 0 : torqueAt(s.torque, Math.max(wr, slipTo)) * pw * thr * (1 - d.lag * (1 - this.boost)); if (t > d.hold) t = d.hold; /* the clutch slips */ if (s.soft && this.g < 3 && !rev) t *= s.soft[this.g - 1]; if (s.heat) t *= this.cook;
+    if (d.lag) this.boost += (thr - this.boost) * Math.min(1, dt * (thr < this.boost ? 2 : (1.2 + 8 * (this.erpm / d.red) ** 2) * d.spool)); // exhaust-driven: quick at high revs, slow at low ones
     if (wr > s.idle * 1.15) t -= d.peak * (0.05 + 0.13 * (wr / d.red)) * (1 - thr); // engine braking
     return (bite * t * ratio * (t > 0 ? s.eff : 1) * (rev ? -1 : 1)) / s.mass;
   }
@@ -67,11 +76,11 @@ export class Vehicle {
     if (this.fresh) { this.fresh = false; for (const w of W) w.om = vF / s.R; if (vF > 3) { let g = 1; while (g < d.ratio.length && (vF / s.R) * d.ratio[g - 1] * RPM > d.up[g - 1] * 0.8) g++; this.g = this.gear = g; } }
     this.w.ground(this.x, this.z, o); this.surf = o.surf; this.rd = o.rd;
     // ---- suspension
-    let up = 0, tp = 0, tl = 0, down = 0;
+    let up = 0, tp = 0, tl = 0, down = 0; const stop = 0.09 + (s.ride || 0), load = s.load || LOAD; // a lowered car reaches its bump stops sooner
     for (let i = 0; i < 4; i++) {
       const w = W[i], f = i < 2 ? 0 : 1, lz = f ? -this.b : this.a, lx = i % 2 ? -tr : tr, sag = d.sag[f], K = d.k[f]; w.x = this.x + sy * lz + cy * lx; w.z = this.z + cy * lz - sy * lx; this.w.ground(w.x, w.z, o); w.h = o.h; w.surf = o.surf;
       const corner = this.y + lz * sp0 + lx * sr, comp = sag + w.h - corner, rate = clamp((comp - w.c) / dt, -3, 3); w.c = comp; w.off = clamp(comp - sag, -0.13, 0.12);
-      let n = 0; if (comp > 0) { n = K * comp + d.c[f] * rate + (comp > sag + 0.09 ? (comp - sag - 0.09) * K * 5 : 0); n = clamp(n, 0, 34); down++; } w.n = n;
+      let n = 0; if (comp > 0) { n = K * comp + d.c[f] * rate + (comp > sag + stop ? (comp - sag - stop) * K * 5 : 0); n = clamp(n, 0, 34); down++; } w.n = n;
     }
     for (let x = 0; x < 2; x++) { const l = W[x * 2], r = W[x * 2 + 1], q = clamp((l.c - r.c) * s.arb[x] * 0.5, -4, 4); if (l.n > 0 && r.n > 0) { const e = clamp(q, -l.n, r.n); l.n += e; r.n -= e; } }
     for (let i = 0; i < 4; i++) { const n = W[i].n; up += n; tp += (i < 2 ? this.a : -this.b) * n; tl += (i % 2 ? -tr : tr) * n; }
@@ -104,21 +113,21 @@ export class Vehicle {
       const ask = ASK * Math.abs(c.steer) * (1 - dr) * clamp((sp - 5) / 4); // traction control watches the steering wheel: grip wanted for turning is not all spent on driving. How much a car's rear wheels may take regardless is d.free: that is what lets a muscle car step out and keeps a hypercar planted
       const tc = this.tc && !this.line, esc = d.esc * lerp(1, 0.6, clamp((sp - 22) / 28)), calm = tc ? lerp(clamp(1 - (out - esc) / 0.14, 0.15), 1, dr) : 1; // stability control eases the engine off when the tail is further out than this car allows
       const roll = clamp(sp / 2.5); // tyres only build side force once the car is rolling
-      const df = 1 + (RHO * s.cla * sp * sp) / s.mass / G;
+      const df = (RHO * s.cla * sp * sp) / s.mass / G, dF = 1 + df * (1 + (s.press || 0) / s.wf), dR = 1 + df * (1 - (s.press || 0) / (1 - s.wf));
       const aR = Math.atan2(vS - this.r * this.b, Math.max(Math.abs(vF), 2.5)), Rw = s.R; const rear = s.awd >= 1 ? d.rear + 0.08 * clamp((sp - 26) / 22) : d.rear; /* a front-drive car's tail is light: lively in slow bends, calmed by the electronics at speed */ let spin = 0, fyr = 0, nf = 0;
       for (let i = 0; i < 4; i++) {
         const w = W[i], front = i < 2, f = front ? 0 : 1, lz = front ? this.a : -this.b, lx = i % 2 ? -tr : tr, share = (front ? this.fa : 1 - this.fa) / 2;
-        const cap = GRIP[w.surf] * s.grip * (w.surf === 2 ? s.ice : 1) * clamp(1 + LOAD - LOAD * (w.n / d.n0[f]), 0.7, 1.08) * (1 - HOT * clamp(Math.abs(w.om * Rw - vF) / 25)) * w.n * df * (front ? 1 : rear);
+        const cap = GRIP[w.surf] * s.grip * (w.surf === 2 ? s.ice : w.surf === 1 && s.loose ? s.loose : 1) * (s.ga ? s.ga[f] : 1) * clamp(1 + load - load * (w.n / d.n0[f]), 0.7, 1.08) * (1 - HOT * clamp(Math.abs(w.om * Rw - vF) / 25)) * w.n * (front ? dF : dR * rear);
         // speed of the contact patch along and across the wheel
         const hx = vF - this.r * lx, hy = vS + this.r * lz, vl = front ? hx * cs + hy * ss : hx, vt = front ? hy * cs - hx * ss : hy, den = Math.max(Math.abs(vl), 3), sySlip = vt / Math.max(Math.abs(vl), 2.5) / AP[f] / SOFT[w.surf], left = Math.sqrt(1 - Math.min(0.96, sySlip * sySlip * roll)); // share of the grip that cornering leaves for driving and braking
         const I = (IW + (share && this.locked ? s.ie * this.ratio * this.ratio * share : 0)) / s.mass / dt; // wheel, plus the engine turning with it
         let t = drive * share * calm; if (tc && Math.abs(t) > 0) { const m = cap * lerp(0.9 * Math.max(w.surf === 2 ? ICE : front ? 0.3 : d.free, Math.min(left, Math.sqrt(1 - ask * ask))), 1.25, dr) * Rw + (I * dt * Math.max(0, this.ax * Math.sign(t))) / Rw; t = clamp(t, -m, m); const k = lerp(w.surf === 2 ? 0.16 : 0.09, 0.34, dr); if (w.k * Math.sign(t) > k) t *= clamp(1 - (Math.abs(w.k) - k) * 9, 0.08); }
-        let tb = brake * s.brk * G * (front ? s.bias : 1 - s.bias) * 0.5 * Rw; if (this.line) tb = front === s.awd < 1 ? Math.max(tb, cap * 1.25 * Rw) : 0; else if (tb && this.abs) { tb = Math.min(tb, cap * (front ? 0.98 * Math.max(0.62, left) : 0.86 * Math.max(0.5, left)) * Rw); if (w.k * Math.sign(vl) < -0.1) tb *= clamp(1 - (Math.abs(w.k) - 0.1) * 9, 0.05); }
+        let tb = brake * s.brk * G * (front ? s.bias : 1 - s.bias) * 0.5 * Rw; if (s.heat) tb *= this.fade[f]; const pads = tb; if (this.line) tb = front === s.awd < 1 ? Math.max(tb, cap * 1.25 * Rw) : 0; else if (tb && this.abs) { tb = Math.min(tb, cap * (front ? 0.98 * Math.max(0.62, left) : 0.86 * Math.max(0.5, left)) * Rw); if (w.k * Math.sign(vl) < -0.1) tb *= clamp(1 - (Math.abs(w.k) - 0.1) * 9, 0.05); }
         if (c.hand && !front && !this.line) tb = Math.max(tb, cap * 1.25 * Rw); // strong enough to lock the rear wheels
         // the wheel's new speed, solved together with the grip it creates so that it stays steady at 120 steps a second
         let om = w.om, F = 0, sx = 0, S = 0;
         for (let k = 0; k < 2; k++) { sx = (om * Rw - vl) / den / KP; S = Math.hypot(sx, sySlip) || 1e-6; const ks = (cap * tyre(S)) / S / KP / den, D = I + Rw * Rw * ks; let n = (I * w.om + t + Rw * ks * vl) / D; if (tb) n -= Math.sign(n) * Math.min(Math.abs(n), tb / D); om = k ? n : (om + n) / 2; }
-        sx = (om * Rw - vl) / den / KP; S = Math.hypot(sx, sySlip) || 1e-6; F = (cap * tyre(S)) / S; w.om = om; w.k = (om * Rw - vl) / den;
+        sx = (om * Rw - vl) / den / KP; S = Math.hypot(sx, sySlip) || 1e-6; F = (cap * tyre(S)) / S; w.om = om; w.k = (om * Rw - vl) / den; if (s.heat && pads && !this.line) this.soak[f] += Math.min(tb, pads) * Math.abs(om) * s.mass * dt;
         const fx = F * sx, fy = -F * sySlip * (0.08 + 0.92 * roll), X = front ? fx * cs - fy * ss : fx, Y = front ? fy * cs + fx * ss : fy; ax += X; ay += Y; if (front) nf += cap; else fyr += Y; ar += (lz * Y - lx * X) / d.kz;
         w.slip = sp > 2.5 || Math.abs(w.k) > 0.3 ? Math.min(1.3, Math.max(0, (S - 0.62) * 0.55)) : 0; if (share && thr) spin = Math.max(spin, Math.abs(om * Rw) - Math.abs(vl)); // how hard this tyre slides: skid marks, smoke, sound
       }
@@ -151,7 +160,13 @@ export class Vehicle {
     this.vF = vF; this.vS = vS; this.speed = sp; this.yaw += this.r * dt; this.x += this.vx * dt; this.z += this.vz * dt; for (const w of W) w.rot = (w.rot + w.om * dt) % 6.283185; this.wheelRot = W[2].rot;
     this.collide(dt);
     const e = this.w.arena ? 0 : Math.hypot(this.x, this.z); if (e > 1960) { this.vx -= (this.x / e) * (e - 1960) * 0.5 * dt; this.vz -= (this.z / e) * (e - 1960) * 0.5 * dt; }
-    this.rpm = clamp(this.erpm / d.red, 0.08, 1);
+    this.rpm = clamp(this.erpm / d.red, 0.08, 1); if (s.heat) this.warm(dt, thr);
+  }
+  // Heat in the brakes and the engine. A stop from 200 km/h warms the front discs by about 170 degrees; wind cools them. Past the pads' limit they bite less.
+  // The engine settles where its power and its radiator balance; the factory radiator just copes with factory power, so a stronger engine loses a little of it on a long flat-out run.
+  warm(dt, thr) {
+    const H = this.s.heat; for (let f = 0; f < 2; f++) { const C = H.disc[f]; this.disc[f] += this.soak[f] / C - (this.disc[f] - 20) * (0.005 + 0.0005 * this.speed) * dt; this.soak[f] = 0; this.fade[f] = 1 - 0.6 * clamp((this.disc[f] - H.from) / 320); }
+    const kw = (torqueAt(this.s.torque, this.erpm) * thr * this.erpm) / RPM / 1000, to = 70 + (36 * (kw / H.kw) * (1.25 - 0.25 * Math.min(1, this.speed / 40))) / H.cool; this.water += ((to - this.water) * dt) / 40; this.cook = 1 - 0.2 * clamp((this.water - 108) / 22);
   }
   // Everything solid near the car. The list is gathered every few metres, not every step.
   collide(dt) {

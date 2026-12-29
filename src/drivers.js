@@ -20,7 +20,7 @@ export class Driver extends Pilot {
 }
 export const qa = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), up = new THREE.Vector3(), ZZ = new THREE.Vector3(0, 0, 1);
 export function pose(c, x, y, z, yaw, pitch, lean, dive, rot, steer, roll = 0) {
-  c.root.position.set(x, y, z); c.root.quaternion.setFromEuler(eu.set(-pitch, yaw, roll)); const S = c.sag; c.body.rotation.set(dive + (S ? S.x : 0), 0, lean + (S ? S.z : 0)); if (S) c.body.position.y = -S.y; if (c.flip) { up.set(0, 0.6, 0).applyQuaternion(c.root.quaternion); c.root.position.add(up); c.root.quaternion.multiply(qa.setFromAxisAngle(ZZ, c.flip)); up.set(0, 0.6, 0).applyQuaternion(c.root.quaternion); c.root.position.sub(up); }
+  c.root.position.set(x, y, z); c.root.quaternion.setFromEuler(eu.set(-pitch, yaw, roll)); const S = c.sag; c.body.rotation.set(dive + (S ? S.x : 0), 0, lean + (S ? S.z : 0)); c.body.position.y = (c.ride || 0) - (S ? S.y : 0); if (c.flip) { up.set(0, 0.6, 0).applyQuaternion(c.root.quaternion); c.root.position.add(up); c.root.quaternion.multiply(qa.setFromAxisAngle(ZZ, c.flip)); up.set(0, 0.6, 0).applyQuaternion(c.root.quaternion); c.root.position.sub(up); }
   for (const w of c.wheels) { const u = w.userData; w.rotation.y = u.front ? steer : 0; u.spin.rotation.x = rot; }
 }
 export function clearRivals() { game.rivals.forEach((r) => r.dispose()); game.rivals = []; }

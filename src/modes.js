@@ -12,9 +12,10 @@ import { EVENTS } from './config.js';
 import { Vehicle, derive } from './physics.js';
 import { TrackWorld } from './tracks.js';
 import { TrackView } from './trackview.js';
+import { mine } from './build.js';
 
 export function endMode() { game.mode = null; if (game.world.arena) leaveArena(); for (const c of game.cops) c.car.dispose(); game.cops = []; if (game.ghost && game.ghost.car) game.ghost.car.dispose(); game.ghost = null; sound.siren(0); $('#pos').style.fontSize = ''; }
-export function startGhost() { game.ghost = { rec: [], play: store[ghostKey()] && store[ghostKey()].d, t: 0, n: 0 }; if (game.ghost.play) { game.ghost.car = makeCar(CARS[store[ghostKey()].c] || CARS[0], 0x9fdcff); for (const m of Object.values(game.ghost.car.M)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; } game.ghost.car.root.traverse((o) => { o.castShadow = false; }); game.scene.add(game.ghost.car.root); } }
+export function startGhost() { game.ghost = { rec: [], play: store[ghostKey()] && store[ghostKey()].d, t: 0, n: 0 }; if (game.ghost.play) { game.ghost.car = makeCar(CARS.find((c) => c.id === store[ghostKey()].id) || CARS[store[ghostKey()].c] || CARS[0], 0x9fdcff); for (const m of Object.values(game.ghost.car.M)) { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; } game.ghost.car.root.traverse((o) => { o.castShadow = false; }); game.scene.add(game.ghost.car.root); } }
 export function ghostUpdate() {
   const p = game.player, r1 = (v, k) => Math.round(v * k) / k; if (!game.race.finish && game.race.t >= game.ghost.n * 0.2) { game.ghost.n++; game.ghost.rec.push(r1(p.x, 10), r1(p.y, 100), r1(p.z, 10), r1(p.yaw, 1000)); }
   const d = game.ghost.play; if (!d) return; const f = game.race.t / 0.2, i = Math.min(d.length / 4 - 2, Math.floor(f)), t = clamp(f - i), a = i * 4, b = a + 4; pose(game.ghost.car, lerp(d[a], d[b], t), lerp(d[a + 1], d[b + 1], t), lerp(d[a + 2], d[b + 2], t), d[a + 3] + Math.atan2(Math.sin(d[b + 3] - d[a + 3]), Math.cos(d[b + 3] - d[a + 3])) * t, 0, 0, 0, f * 9, 0);
@@ -30,7 +31,7 @@ export function enterArena() {
   swapWorld(game.demo.w, game.demo.view.floor); game.demo.start(game.player, game.car, game.kit); $('#demo').hidden = false; $('#racebox').hidden = false; G.dyn.full = true; G.snapCam = true; game.camYaw = game.player.yaw;
 }
 export function leaveArena() {
-  const m = game.demo.me; if (m) m.car.M.paint.color.setHex(m.paint); game.demo.stop(); swapWorld(game.openWorld); game.player.setSpec(CARS[game.carI]); if (game.car.gun) game.car.gun.visible = game.car.pod.visible = false; $('#demo').hidden = true;
+  const m = game.demo.me; if (m) m.car.M.paint.color.setHex(m.paint); game.demo.stop(); swapWorld(game.openWorld); game.player.setSpec(mine()); if (game.car.gun) game.car.gun.visible = game.car.pod.visible = false; $('#demo').hidden = true;
 }
 export function demoDone(place, kills, rank) { const old = store.best_kills || 0; if (kills > old) { store.best_kills = kills; save(); } result(place === 1 ? 'Last word: you won' : `Finished ${place} of ${rank.length}`, `${kills} wrecked`, kills > old ? 'New personal best' : `Best ${old}. ${rank[0].name} led with ${rank[0].kills}.`); }
 export function startMode(k, e) {

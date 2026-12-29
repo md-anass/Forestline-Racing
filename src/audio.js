@@ -10,6 +10,7 @@ export class Sound {
     const noise = (type, f, q) => { const s = c.createBufferSource(), fl = c.createBiquadFilter(), k = c.createGain(); s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; k.gain.value = 0; s.connect(fl); fl.connect(k); k.connect(g); s.start(); return [k, fl]; };
     this.wind = noise('lowpass', 500, 0.3); this.tyre = noise('bandpass', 900, 0.8);
   }
+  voice(s) { this.spec = s; }
   update(v, thr, on) {
     if (!this.c) return; const t = this.c.currentTime, f = 45 + v.rpm * 190;
     for (const [o, m] of this.osc) o.frequency.setTargetAtTime(f * m * 1.5, t, 0.03);
