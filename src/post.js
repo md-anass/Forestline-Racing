@@ -2,6 +2,7 @@
 // volumetric light, then bloom, motion blur, tone mapping, colour grading and edge smoothing. The last pass writes the
 // screen's own pixels, so nothing after it (the browser included) stretches the picture.
 import * as THREE from 'three';
+import { Super } from './super.js';
 const VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0., 1. ); }';
 const M = (fs, uniforms, defines = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, defines, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
 const v = (x) => ({ value: x });
@@ -9,7 +10,7 @@ export class Post {
   constructor(r, q) {
     this.r = r; this.on = { ao: 1, vol: 1, blur: 1, bloom: 1, grade: 1 };
     this.scene = new THREE.Scene(); this.cam = new THREE.Camera(); this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false; this.scene.add(this.quad);
-    this.prev = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.first = true;
+    this.tsr = q.tsr ? new Super((m, t) => this.pass(m, t)) : null; this.prev = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.first = true;
     this.fx = M(`#include <packing>
       varying vec2 vUv; uniform sampler2D tD, tS; uniform mat4 iVP, sM; uniform vec3 cam, sunD, lp, ld; uniform vec4 P; uniform vec2 px; uniform float time, uAO, uVol, lampI; uniform float hasS;
       float lin( float d ){ return P.x * P.y / ( P.y - d * ( P.y - P.x ) ); }
@@ -84,13 +85,13 @@ export class Post {
     w = Math.max(16, w | 0); h = Math.max(16, h | 0); this.w = w; this.h = h; for (const k of ['main', 'f1', 'f2', 'ldr', 'ldr2', 'b0', 'b1', 'b2', 'b3', 'u2', 'u1', 'u0']) this[k] && this[k].dispose();
     const rt = (a, b, o = {}) => new THREE.WebGLRenderTarget(Math.max(2, a | 0), Math.max(2, b | 0), { type: THREE.HalfFloatType, depthBuffer: false, ...o });
     const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); this.main = rt(w, h, { depthBuffer: true, depthTexture: dt, samples });
-    this.f1 = rt(w / 2, h / 2); this.f2 = rt(w / 2, h / 2); this.ldr = rt(w, h, { type: THREE.UnsignedByteType }); const cv = this.r.domElement; this.same = Math.abs(cv.width - w) < 2 && Math.abs(cv.height - h) < 2; this.ldr2 = this.same ? null : rt(w, h, { type: THREE.UnsignedByteType });
-    this.b0 = rt(w / 4, h / 4); this.b1 = rt(w / 8, h / 8); this.b2 = rt(w / 16, h / 16); this.b3 = rt(w / 32, h / 32); this.u2 = rt(w / 16, h / 16); this.u1 = rt(w / 8, h / 8); this.u0 = rt(w / 4, h / 4); this.first = true;
+    this.f1 = rt(w / 2, h / 2); this.f2 = rt(w / 2, h / 2); this.ldr = rt(w, h, { type: THREE.UnsignedByteType }); const cv = this.r.domElement; this.same = Math.abs(cv.width - w) < 2 && Math.abs(cv.height - h) < 2; this.ldr2 = this.same || this.tsr ? null : rt(w, h, { type: THREE.UnsignedByteType });
+    this.b0 = rt(w / 4, h / 4); this.b1 = rt(w / 8, h / 8); this.b2 = rt(w / 16, h / 16); this.b3 = rt(w / 32, h / 32); this.u2 = rt(w / 16, h / 16); this.u1 = rt(w / 8, h / 8); this.u0 = rt(w / 4, h / 4); if (this.tsr) this.tsr.resize(w, h, cv.width, cv.height); else this.first = true;
   }
   pass(m, t) { this.quad.material = m; this.r.setRenderTarget(t); this.r.render(this.scene, this.cam); }
   render(cam, sun, t, info) {
     const f = this.fx.uniforms, c = this.comp.uniforms, o = this.on, p = cam.projectionMatrix.elements;
-    this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (this.first) { this.prev.copy(this.vp); this.first = false; }
+    this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (this.first) { this.prev.copy(this.vp); this.first = false; if (this.tsr) this.tsr.reset = true; }
     f.iVP.value.copy(this.vp).invert(); f.tD.value = this.main.depthTexture; f.cam.value.copy(cam.position); f.sunD.value.copy(info.sunD); f.P.value.set(cam.near, cam.far, 1 / p[0], 1 / p[5]); f.px.value.set(2 / this.w, 2 / this.h); f.time.value = info.time; f.uAO.value = o.ao; f.uVol.value = o.vol;
     const sm = sun.shadow.map; f.hasS.value = sm && sun.castShadow ? 1 : 0; if (sm) f.tS.value = sm.texture; f.sM.value.copy(sun.shadow.matrix); f.lampI.value = info.lampI; f.lp.value.copy(info.lp); f.ld.value.copy(info.ld);
     this.pass(this.fx, this.f1); this.blur.uniforms.t.value = this.f1.texture; this.blur.uniforms.px.value.set(2 / this.w, 2 / this.h); this.pass(this.blur, this.f2);
@@ -103,6 +104,6 @@ export class Post {
     c.tC.value = this.main.texture; c.tF.value = this.f2.texture; c.tB.value = this.u0.texture; c.tD.value = this.main.depthTexture; c.iVP.value.copy(f.iVP.value); c.pVP.value.copy(this.prev);
     c.sunC.value.fromArray(t.sun).multiplyScalar(t.sunI); c.vol.value = o.vol ? t.vol : 0; c.ex.value = t.exp; c.lift.value.fromArray(t.grade.lift); c.gam.value.fromArray(t.grade.gamma); c.gain.value.fromArray(t.grade.gain); c.sat.value = t.grade.sat; c.con.value = t.grade.con;
     c.uBlur.value = o.blur; c.uGrade.value = o.grade; c.bl.value = o.bloom ? 0.1 : 0; c.str.value = Math.min(1, 0.008 / Math.max(info.dt, 0.006)); c.hurt.value = info.speed * 0.3;
-    this.pass(this.comp, this.ldr); this.aa.uniforms.t.value = this.ldr.texture; this.aa.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.aa, this.ldr2 || null); if (this.ldr2) { this.out.uniforms.t.value = this.ldr2.texture; this.out.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.out, null); } this.prev.copy(this.vp);
+    this.pass(this.comp, this.ldr); if (this.tsr) { this.tsr.run(this.ldr.texture, this.main.depthTexture, info.cars || [], cam); this.prev.copy(this.vp); return; } this.aa.uniforms.t.value = this.ldr.texture; this.aa.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.aa, this.ldr2 || null); if (this.ldr2) { this.out.uniforms.t.value = this.ldr2.texture; this.out.uniforms.px.value.set(1 / this.w, 1 / this.h); this.pass(this.out, null); } this.prev.copy(this.vp);
   }
 }

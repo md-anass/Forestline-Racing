@@ -4,10 +4,10 @@
 import { TRACKS } from './tracks.js';
 
 export const QUALITY = {
-  low: { name: 'Low', see: 420, scale: 0.56, cap: 0.78, aniso: 8, shadow: 1024, taps: 4, refl: 0.22, rip: 160, cube: 64, rate: 0.34, lod: 24, near: 65, far: 520, detail: 0.6, ao: 5, vol: 6, mb: 5, snow: 700, fancy: false, samples: 0 },
-  medium: { name: 'Medium', see: 600, scale: 0.64, cap: 1.3, aniso: 8, shadow: 1024, taps: 6, refl: 0.32, rip: 224, cube: 96, rate: 0.5, lod: 38, near: 90, far: 700, detail: 0.8, ao: 7, vol: 9, mb: 6, snow: 1500, fancy: false, samples: 0 },
-  high: { name: 'High', see: 800, scale: 0.84, cap: 2.3, aniso: 16, shadow: 2048, taps: 9, refl: 0.5, rip: 256, cube: 160, rate: 1, lod: 62, near: 130, far: 950, detail: 1.1, ao: 10, vol: 16, mb: 8, snow: 2600, fancy: true, samples: 2 },
-  ultra: { name: 'Ultra', see: 1200, scale: 1.2, cap: 4.2, aniso: 16, shadow: 4096, taps: 14, refl: 0.75, rip: 384, cube: 256, rate: 3, lod: 90, near: 170, far: 1300, detail: 1.5, ao: 14, vol: 26, mb: 12, snow: 4000, fancy: true, samples: 4 },
+  low: { name: 'Low', see: 420, scale: 0.5, cap: 0.62, tsr: true, aniso: 8, shadow: 1024, taps: 4, refl: 0.22, rip: 160, cube: 64, rate: 0.34, lod: 24, near: 65, far: 520, detail: 0.6, ao: 5, vol: 6, mb: 5, snow: 700, fancy: false, samples: 0 },
+  medium: { name: 'Medium', see: 600, scale: 0.6, cap: 0.9, tsr: true, aniso: 8, shadow: 1024, taps: 6, refl: 0.32, rip: 224, cube: 96, rate: 0.5, lod: 38, near: 90, far: 700, detail: 0.8, ao: 7, vol: 9, mb: 6, snow: 1500, fancy: false, samples: 0 },
+  high: { name: 'High', see: 800, scale: 0.72, cap: 1.5, tsr: true, aniso: 16, shadow: 2048, taps: 9, refl: 0.5, rip: 256, cube: 160, rate: 1, lod: 62, near: 130, far: 950, detail: 1.1, ao: 10, vol: 16, mb: 8, snow: 2600, fancy: true, samples: 0 },
+  ultra: { name: 'Ultra', see: 1200, scale: 1, cap: 3.2, tsr: true, aniso: 16, shadow: 4096, taps: 14, refl: 0.75, rip: 384, cube: 256, rate: 3, lod: 90, near: 170, far: 1300, detail: 1.5, ao: 14, vol: 26, mb: 12, snow: 4000, fancy: true, samples: 0 },
 };
 export const EVENTS = {
   free: { name: 'Free roam', text: 'Drive anywhere: forest roads, mountain passes, open ice. Sedans share the road.' },

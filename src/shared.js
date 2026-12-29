@@ -75,12 +75,22 @@ export const sssGLSL = (tint, wrap, thin) => `
     float sT = pow( saturate( dot( geometryViewDir, - normalize( sL + normal * 0.35 ) ) ), 5.0 ) * ${thin.toFixed(2)};
     reflectedLight.directDiffuse += uSSS * ( sW + sT ) * directLight.color * diffuseColor.rgb * vec3( ${tint} ); }`;
 
+// With temporal super resolution the picture is drawn small but shown large, so textures must bring the detail of the
+// large one: every plain texture read in a material asks for a finer level by this many steps.
+let finer = 0;
+const sharper = (g) => {
+  if (!finer) return g; let o = '', i = 0;
+  for (;;) { const a = g.indexOf('texture2D(', i); if (a < 0) return o + g.slice(i); let d = 0, n = 0, j = a + 9; for (; j < g.length; j++) { const c = g[j]; if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') { if (--d === 0) break; } else if (c === ',' && d === 1) n++; }
+    o += g.slice(i, a) + 'texture2D('; const inner = sharper(g.slice(a + 10, j)); o += n === 1 ? `${inner}, ${finer.toFixed(2)})` : `${inner})`; i = j + 1; }
+};
+export function installSharpTextures(steps) { finer = steps; const C = THREE.ShaderChunk; for (const k of ['map_fragment', 'normal_fragment_maps', 'roughnessmap_fragment', 'metalnessmap_fragment', 'emissivemap_fragment', 'aomap_fragment', 'clearcoat_normal_fragment_maps', 'alphamap_fragment']) if (C[k]) C[k] = sharper(C[k]); }
+
 export function patch(mat, fn, key) {
   mat.onBeforeCompile = (s) => {
     for (const k in U) s.uniforms[k] = U[k];
     
     fn && fn(s);
-    s.fragmentShader = 'uniform float uSSS, uNrm, uTime;\n' + s.fragmentShader;
+    s.fragmentShader = 'uniform float uSSS, uNrm, uTime;\n' + sharper(s.fragmentShader);
   };
   mat.customProgramCacheKey = () => key;
   return mat;
