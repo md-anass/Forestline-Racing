@@ -1,0 +1,21 @@
+// Builds the shape of every car with every body part, without a browser, and checks it. Run: npm run test:bodies, or name cars: node tests/bodies.mjs kestrel varg
+import { build } from 'esbuild';
+import { pathToFileURL } from 'node:url';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const r = await build({ stdin: { contents: "export * from './src/carbody.js'; export * from './src/parts.js'; export { SPECS } from './src/specs.js';", resolveDir: process.cwd() }, bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'error' }), f = join(mkdtempSync(join(tmpdir(), 'fl-')), 'b.mjs'); writeFileSync(f, r.outputFiles[0].text);
+const { buildCar, built, BODY, LAMPS, RIMS, lampFits, wheel, SPECS } = await import(pathToFileURL(f)); const src = readFileSync('src/cars.js', 'utf8'), a = src.indexOf('[', src.indexOf('LOOKS = ')), looks = new Function('return ' + src.slice(a, src.indexOf('\n];', a) + 2))().map((c) => ({ ...c, ...SPECS[c.id] })); let bad = 0, n = 0; const ok = (name, good, note = '') => { n++; if (!good) { bad++; console.log('FAIL', name, note); } };
+const LEFT = process.argv[2] ? looks.filter((c) => process.argv.includes(c.id)) : looks;
+function measure(res) { const parts = res.attributes ? { wheel: res } : res.parts || res, m = { tri: 0, nan: 0, x: 0, y0: 9, y1: 0, z0: 9, z1: -9, sum: 0, carbon: 0 }; for (const k in parts) { const L = Array.isArray(parts[k]) ? parts[k] : [parts[k]]; for (const g of L) { if (!g || !g.attributes) continue; const p = g.attributes.position.array; m.tri += p.length / 9; if (k === 'carbon') m.carbon += p.length / 9; for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2]; if (!(Math.abs(x + y + z) < 99)) m.nan++; m.x = Math.max(m.x, Math.abs(x)); m.y0 = Math.min(m.y0, y); m.y1 = Math.max(m.y1, y); m.z0 = Math.min(m.z0, z); m.z1 = Math.max(m.z1, z); m.sum += Math.abs(x) + y + Math.abs(z); } } } return m; }
+const seen = new Map(), stock = [];
+for (const c of LEFT) {
+  const spec = (look, parts = {}) => built(c, { parts, tune: {}, look }), base = measure(buildCar(spec({}), 2)), near = measure(buildCar(spec({}), 1)), far = measure(buildCar(spec({}), 0)); stock.push(`${c.id} ${Math.round(base.tri / 1000)}k/${Math.round(near.tri / 100) / 10}k/${Math.round(far.tri / 100) / 10}k`);
+  ok(`${c.name}: shape is sound`, !base.nan && base.x < c.W / 2 + 0.2 && base.y0 > 0.02 && base.y1 < c.H + 0.45 && base.z1 - base.z0 < c.L + 0.5, JSON.stringify(base)); ok(`${c.name}: simpler at a distance`, far.tri < near.tri * 0.6 && near.tri < base.tri * 0.6, `${base.tri} ${near.tri} ${far.tri}`);
+  const id = [c.face, c.L, c.H, JSON.stringify(c.deck)].join(); ok(`${c.name}: a shape of its own`, !seen.has(id)); seen.set(id, 1);
+  for (const k in BODY) for (let i = 1; i < BODY[k].o.length; i++) { const s = spec({ [k]: i }), m = measure(buildCar(s, 1)), low = measure(buildCar(s, 0)), what = `${c.name}: ${BODY[k].name} ${BODY[k].o[i].n}`; ok(what + ' is really there', Math.abs(m.sum - near.sum) > 5 || m.carbon > near.carbon + 50, `${m.sum - near.sum}`); ok(what + ' is sound', !m.nan && !low.nan && m.y0 > 0.015 && m.x < c.W / 2 + 0.22 && m.y1 < c.H + 0.45 && m.z1 < c.L / 2 + 0.25 && m.z0 > -c.L / 2 - 0.32, JSON.stringify(m)); ok(what + ' has its own model key', s.gk !== spec({}).gk); }
+  if (lampFits(c)) for (let i = 1; i < LAMPS.length; i++) { const m = measure(buildCar(spec({ lamp: i }), 0)); ok(`${c.name}: lamps ${LAMPS[i][0]}`, !m.nan && m.tri > 0); }
+  const all = measure(buildCar(spec({ front: 2, back: 2, hood: 1, spoil: 4, skirt: 2, wide: 1 }), 2)); ok(`${c.name}: with everything on`, !all.nan && all.tri < base.tri * 1.35, `${all.tri} of ${base.tri}`);
+}
+const shapes = new Set(); for (const k in RIMS) { const w = wheel({ ...looks[0], rim: k }, 2), m = measure(w); ok(`Rims ${RIMS[k]}`, !m.nan && m.tri > 500, JSON.stringify(m)); shapes.add(Math.round(m.sum)); } ok('every rim is a different wheel', shapes.size === Object.keys(RIMS).length, [...shapes].join());
+console.log('triangles close/mid/far:', stock.join(', ')); console.log(bad ? `${bad} of ${n} checks failed` : `all ${n} checks passed`); process.exit(bad ? 1 : 0);

@@ -10,7 +10,7 @@ import { clamp } from './noise.js';
 import { setCar } from './main.js';
 import { pickCar } from './menu.js';
 
-const TABS = { cars: 'Cars', engine: 'Engine', drive: 'Drivetrain', handling: 'Handling', paint: 'Paint', dyno: 'Dyno', builds: 'Builds' };
+const TABS = { cars: 'Cars', engine: 'Engine', drive: 'Drivetrain', handling: 'Handling', body: 'Body', paint: 'Paint', dyno: 'Dyno', builds: 'Builds' };
 const S = { tab: 'cars', pend: null, before: null, ref: 'factory', note: {}, run: 0 }, car = () => CARS[game.carI], cur = () => game.draft || buildOf(car());
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), hex = (c) => '#' + c.toString(16).padStart(6, '0');
 export const shopTab = () => S.tab;

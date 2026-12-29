@@ -15,7 +15,8 @@
     "test:collisions": "node tests/collisions.mjs",
     "test:ai": "node tests/drivers.mjs",
     "test:tracks": "node tests/tracks.mjs",
-    "test:parts": "node tests/parts.mjs"
+    "test:parts": "node tests/parts.mjs",
+    "test:bodies": "node tests/bodies.mjs"
   },
   "keywords": [],
   "author": "",
