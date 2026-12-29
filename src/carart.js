@@ -2,9 +2,8 @@
 import * as THREE from 'three';
 import { clamp, lerp } from './noise.js';
 
-export const LAMP_ROWS = { blade: 0, angel: 1, quad: 2, y: 3, round: 4, spot: 5, tstrip: 6, trings: 7, tL: 8, ty: 9, plate: 10 };
-const W = 1024, RH = 128, ROWS = 12; // the last row is plain white, for parts without a drawing
-const SQ = { round: 1, spot: 1 };
+export const LAMP_ROWS = { blade: 0, angel: 1, quad: 2, y: 3, round: 4, spot: 5, tstrip: 6, trings: 7, tL: 8, ty: 9, plate: 10, matrix: 11, hook: 12, slim: 13, halo: 14, twin: 15, tbars: 16, tslots: 17, tclaw: 18, tvert: 19, tslim: 20, tsq: 21, thook: 22, thex: 23 };
+const W = 1024, RH = 128, ROWS = 25; // the last row is plain white, for parts without a drawing
 export const PLAIN = [0.5, 0.5 / ROWS];
 // t along the lamp, r across it (0 at the bottom); rows count from the top of the sheet
 export const lampUV = (row, t, r) => [lerp(0.006, 0.994, clamp(t)), 1 - (row + 1 - lerp(0.03, 0.97, clamp(r))) / ROWS];
@@ -34,6 +33,20 @@ export function lampArt() {
   at(LAMP_ROWS.tL, () => { red(); bar([[40, 104], [40, 26], [980, 26]], 12); bar([[160, 78], [800, 78]], 9); m.fillStyle = '#d9dde0'; m.fillRect(170, 94, 210, 22); m.fillStyle = '#c4701c'; m.fillRect(400, 94, 200, 22); });
   at(LAMP_ROWS.ty, () => { red(); for (let i = 0; i < 3; i++) { const x = 80 + i * 300; bar([[x, 14], [x + 170, 64], [x, 114]], 12); bar([[x + 170, 64], [x + 270, 64]], 10); } });
   at(LAMP_ROWS.plate, () => { m.fillStyle = '#e8ebe6'; m.fillRect(0, 0, W, RH); m.fillStyle = '#1d3f8f'; m.fillRect(0, 0, 84, RH); m.strokeStyle = '#222'; m.lineWidth = 6; m.strokeRect(6, 6, W - 12, RH - 12); m.fillStyle = '#14161a'; m.font = '700 104px Bahnschrift, Arial Narrow, sans-serif'; m.textAlign = 'center'; m.textBaseline = 'middle'; m.save(); m.translate(560, 70); m.scale(1.75, 1); m.fillText('FR 2607', 0, 0); m.restore(); });
+  // ---- Phase 2.8 designs
+  at(LAMP_ROWS.matrix, () => { base('#14171b', '#050608'); for (let i = 0; i < 12; i++) { const x = 60 + i * 66; for (let j = 0; j < 2; j++) { m.fillStyle = '#aeb9c4'; m.fillRect(x, 24 + j * 34, 52, 26); m.fillStyle = '#f4f8fb'; m.fillRect(x + 8, 29 + j * 34, 36, 16); e.fillStyle = `rgba(255,255,255,${i % 3 === 1 ? 0.9 : 0.4})`; e.fillRect(x + 6, 27 + j * 34, 40, 20); } } glowLine([[60, 112], [880, 112], [980, 40]], 9); });
+  at(LAMP_ROWS.hook, () => { base('#15181c', '#050607'); ribs(80, 940, 20, 110, 34, 'rgba(120,130,140,.2)'); lens(420, 66, 36, 1.8); lens(630, 64, 32, 1.8, 0.7); glowLine([[930, 18], [120, 18], [60, 60], [110, 110], [300, 110]], 11); });
+  at(LAMP_ROWS.slim, () => { base('#0d0f12', '#050607'); for (let i = 0; i < 5; i++) lens(200 + i * 130, 76, 24, 1.9, 0.7); glowLine([[40, 30], [960, 30]], 12); glowLine([[700, 112], [980, 60]], 6); });
+  const bowl = (halo) => { base('#22272c', '#0b0d10'); for (const [f, a] of [['#8b949c', 1], ['#1a1e22', 0.93], ['#5f6973', 0.86], ['#2a3036', 0.74]]) { m.fillStyle = f; m.beginPath(); m.ellipse(512, 64, 512 * a, 64 * a, 0, 0, 7); m.fill(); } if (halo) { for (const [g, c, w] of [[m, '#eef3f8', 0.12], [e, '#fff', 0.09]]) { g.save(); g.translate(512, 64); g.scale(8, 1); g.strokeStyle = c; g.lineWidth = 64 * w; g.beginPath(); g.arc(0, 0, 55, 0, 7); g.stroke(); g.restore(); } lens(512, 64, 30, 8); } else { m.save(); m.translate(512, 64); m.scale(8, 1); m.strokeStyle = 'rgba(235,242,248,.55)'; m.lineWidth = 1.2; for (let i = -7; i <= 7; i++) { m.beginPath(); m.moveTo(i * 7.4, -52); m.lineTo(i * 7.4, 52); m.stroke(); } m.restore(); const g = m.createRadialGradient(512, 64, 4, 512, 64, 200); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); m.fillStyle = g; m.fillRect(0, 0, W, RH); e.fillStyle = 'rgba(255,255,255,.35)'; e.beginPath(); e.ellipse(512, 64, 430, 54, 0, 0, 7); e.fill(); e.fillStyle = '#fff'; e.beginPath(); e.ellipse(512, 64, 150, 19, 0, 0, 7); e.fill(); } };
+  at(LAMP_ROWS.halo, () => bowl(true)); at(LAMP_ROWS.twin, () => bowl(false));
+  at(LAMP_ROWS.tbars, () => { base('#0a0a0b', '#050506'); for (let i = 0; i < 3; i++) { const x = 60 + i * 320; m.fillStyle = '#5c090b'; m.fillRect(x, 10, 270, 108); bar([[x + 24, 22], [x + 246, 22], [x + 246, 106], [x + 24, 106], [x + 24, 22]], 9); e.fillStyle = 'rgba(255,255,255,.12)'; e.fillRect(x + 20, 18, 230, 92); } });
+  at(LAMP_ROWS.tslots, () => { base('#111214', '#070708'); for (let i = 0; i < 5; i++) { const x = 40 + i * 195; m.fillStyle = '#8d9298'; m.fillRect(x - 6, 14, 172, 100); m.fillStyle = '#7a0d0e'; m.fillRect(x, 20, 160, 88); e.fillStyle = 'rgba(255,255,255,.45)'; e.fillRect(x + 12, 32, 136, 64); } });
+  at(LAMP_ROWS.tclaw, () => { red(); for (let i = 0; i < 3; i++) bar([[80 + i * 250, 112], [180 + i * 250, 20], [400 + i * 220, 20]], 12); });
+  at(LAMP_ROWS.tvert, () => { red(); bar([[960, 10], [960, 120]], 26); bar([[860, 14], [860, 116]], 10); bar([[60, 24], [800, 24]], 8); m.fillStyle = '#d9dde0'; m.fillRect(200, 60, 300, 34); });
+  at(LAMP_ROWS.tslim, () => { base('#08090a', '#040405'); bar([[0, 64], [1015, 64]], 9); bar([[760, 90], [1000, 90]], 5); });
+  at(LAMP_ROWS.tsq, () => { base('#0c0d0f', '#050506'); for (const x of [90, 560]) { m.fillStyle = '#4a0608'; m.fillRect(x, 10, 380, 108); bar([[x + 30, 24], [x + 350, 24], [x + 350, 104], [x + 30, 104], [x + 30, 24]], 13); e.fillStyle = 'rgba(255,255,255,.35)'; e.fillRect(x + 150, 50, 80, 28); m.fillStyle = '#ff6a58'; m.fillRect(x + 150, 50, 80, 28); } });
+  at(LAMP_ROWS.thook, () => { red(); bar([[1000, 20], [240, 20], [90, 64], [240, 108], [560, 108]], 14); bar([[420, 64], [940, 64]], 7); });
+  at(LAMP_ROWS.thex, () => { base('#0c0d0f', '#050506'); for (let i = 0; i < 3; i++) { const x = 180 + i * 320, P = []; for (let k = 0; k <= 6; k++) P.push([x + Math.cos(k * 1.0472) * 130, 64 + Math.sin(k * 1.0472) * 52]); bar(P, 10); e.fillStyle = 'rgba(255,255,255,.2)'; e.beginPath(); e.ellipse(x, 64, 60, 22, 0, 0, 7); e.fill(); } });
   const T = (c) => { const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace; return t; }; art = { map: T(cm), glow: T(ce) }; art.glow.colorSpace = THREE.NoColorSpace; return art;
 }
 
@@ -58,8 +71,8 @@ export function panels(c) {
   const draw = (Y, pts, close, w = 4) => { for (const [dx, dy, col, lw] of [[1.5, 2.6, '#ff0', w * 0.8], [0, 0, '#000', w]]) { g.strokeStyle = col; g.lineWidth = lw; g.lineJoin = 'round'; g.beginPath(); pts.forEach((p, i) => { const q = [X(p[0]) + dx, Y(p[1]) + dy]; if (!i) g.moveTo(...q); else if (p.length > 2) g.quadraticCurveTo(X(p[2]) + dx, Y(p[3]) + dy, ...q); else g.lineTo(...q); }); if (close) g.closePath(); g.stroke(); } };
   const side = (p, cl, w) => draw(Ys, p, cl, w), top = (p, cl, w) => draw(Yt, p, cl, w), low = c.low;
   // doors
-  const f = Math.min(c0 - 0.12, wz[0] - c.R - 0.12), b = c.sedan ? -0.12 : c2 + 0.12;
-  side([[f, 1.2], [f + 0.02, 0.7], [f - 0.05, low + 0.16], [f - 0.12, low + 0.13, f - 0.06, low + 0.13], [b + 0.08, low + 0.13], [b, low + 0.2, b + 0.02, low + 0.13], [b - 0.03, 0.7], [b - (c.sedan ? 0 : 0.12), 1.2]]); if (c.sedan) { const r = wz[1] + c.R + 0.06; side([[b + 0.06, low + 0.13], [r + 0.02, low + 0.13], [r - 0.02, low + 0.22, r, low + 0.13], [r + 0.02, 0.62], [r - 0.16, 0.86, r - 0.02, 0.76], [r - 0.2, 1.2]]); }
+  const four = c.sedan && !c.coupe, f = Math.min(c0 - 0.12, wz[0] - c.R - 0.12), b = four ? -0.12 : c2 + 0.12;
+  side([[f, 1.2], [f + 0.02, 0.7], [f - 0.05, low + 0.16], [f - 0.12, low + 0.13, f - 0.06, low + 0.13], [b + 0.08, low + 0.13], [b, low + 0.2, b + 0.02, low + 0.13], [b - 0.03, 0.7], [b - (four ? 0 : 0.12), 1.2]]); if (four) { const r = wz[1] + c.R + 0.06; side([[b + 0.06, low + 0.13], [r + 0.02, low + 0.13], [r - 0.02, low + 0.22, r, low + 0.13], [r + 0.02, 0.62], [r - 0.16, 0.86, r - 0.02, 0.76], [r - 0.2, 1.2]]); }
   // bumper joints, sill joint, fuel flap
   side([[wz[0] - c.R - 0.06, low + 0.1], [wz[1] + c.R + 0.06, low + 0.1]], false, 3);
   { const x = X(wz[1] - 0.12), y = Ys(c.sedan ? 0.9 : 0.86); g.lineWidth = 3; for (const [o, k] of [[2, '#ff0'], [0, '#000']]) { g.strokeStyle = k; g.beginPath(); g.arc(x + o, y + o, 26, 0, 7); g.stroke(); } }

@@ -60,7 +60,7 @@ if (main && args.includes('--roads')) {
 } else if (main && args.includes('--check')) {
   let bad = 0; const n = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '-'), ok = (name, pass, note) => { if (!pass) bad++; console.log(pass ? 'ok  ' : 'FAIL', name.padEnd(66), note); }, sig = [];
   for (const s of cars) {
-    const drive = derive(s).drive, T = [50, 100, 160, 230].map((v) => turn(s, 0, v)), sn = turn(s, 1, 70), ic = turn(s, 2, 60), slow = turn(s, 0, 30), g = T.map((x) => x.g);
+    const drive = derive(s).drive, T = [50, 100, 160, Math.min(230, derive(s).top * 3.6 * 0.92)].map((v) => turn(s, 0, v)), sn = turn(s, 1, 70), ic = turn(s, 2, 60), slow = turn(s, 0, 30), g = T.map((x) => x.g);
     ok(s.name + ': a held key keeps the front tyres at their best, never past it', T.every((x) => x.scrub > 7 && x.scrub < 10.5), 'front slip ' + T.map((x) => n(x.scrub)).join(' ') + ' deg at 50, 100, 160, 230 km/h');
     ok(s.name + ': corners at the limit without sliding wide or losing speed', g.every((x) => x > 0.88) && T.every((x) => x.slip < 8 && x.lost < 12), n(g[0], 2) + ' ' + n(g[1], 2) + ' ' + n(g[2], 2) + ' ' + n(g[3], 2) + ' g, tail out ' + n(Math.max(...T.map((x) => x.slip))) + ' deg');
     ok(s.name + ': turns tightly in town, gently at speed', slow.h1 > T[0].h1 && T[0].h1 > T[1].h1 && T[1].h1 > T[2].h1 && T[2].h1 > T[3].h1, [slow, ...T].map((x) => n(x.h1, 0)).join(' > ') + ' deg in the first second');

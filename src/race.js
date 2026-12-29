@@ -33,7 +33,7 @@ export function startEvent(k) {
   G.gates.count = 0; G.arch.visible = false; const o = {};
   if (k === 'free') {
     const p = game.world.paths.loop, cp = game.world.paths.city; const fp = game.world.paths[game.mapK]; fp.at(game.mapK === 'forest' ? 60 : 30, o); game.player.reset(o.x - Math.cos(o.yaw) * 3, o.z + Math.sin(o.yaw) * 3, o.yaw);
-    const sed = CARS.filter((c) => c.sedan), ns = sed.length; for (let i = 0; i < 6; i++) { const back = i % 2, d = new Driver(sed[i % ns], COLORS[(i * 3 + 2) % 8], p, (p.len * (0.72 + 0.03 + i * 0.045 + (i > 3 ? 0.3 : 0))) % p.len, -3, 0.6 + 0.05 * i, 4, { dir: back ? -1 : 1, top: 19 + i }); game.rivals.push(d); }
+    const sed = CARS.filter((c) => c.sedan && !c.coupe), ns = sed.length; for (let i = 0; i < 6; i++) { const back = i % 2, d = new Driver(sed[i % ns], COLORS[(i * 3 + 2) % 8], p, (p.len * (0.72 + 0.03 + i * 0.045 + (i > 3 ? 0.3 : 0))) % p.len, -3, 0.6 + 0.05 * i, 4, { dir: back ? -1 : 1, top: 19 + i }); game.rivals.push(d); }
     for (let i = 0; i < 3; i++) { const d = new Driver(sed[(i + 1) % ns], COLORS[(i * 3 + 4) % 8], cp, cp.len * (0.12 + i * 0.3), -3, 0.8, 4, { top: 11 }); game.rivals.push(d); }
     game.state = 'drive'; $('#racebox').hidden = true; flash('Free roam', 2);
   } else if (e.mode) startMode(k, e); else {

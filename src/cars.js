@@ -1,4 +1,4 @@
-// Twelve original cars in four classes, lofted from side profiles. +Z is forward, units are metres.
+// Twenty-five original cars in seven classes, lofted from side profiles. +Z is forward, units are metres.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp } from './noise.js';
@@ -48,10 +48,37 @@ const LOOKS = [
   { id: 'brenner', cls: 'Sport sedans', name: 'Brenner S6', kind: 'Twin-turbo sport sedan', L: 4.96, W: 1.94, H: 1.44, wb: 2.96, R: 0.362, tw: 0.28, off: 0.1, low: 0.14,
     deck: [[2.48, 0.7], [2.32, 0.83], [1.8, 0.95], [1.0, 1.01], [0, 1.0], [-1.0, 1.03], [-1.7, 1.07], [-2.3, 1.07], [-2.48, 0.96]], cabin: [0.95, 0.2, -0.95, -1.78], tuck: 0.75, wing: 0.1, light: 'angel', tail: 'L', color: 0x1f5fae, sedan: 1,
     face: 'twin', rim: 'y', crest: 0.04, ducts: 1,},
+  // ---- added in Phase 2.8. New cars go at the end: saved games and ghosts remember a car by its place in this list. `price` in credits.
+  { id: 'ravager', nose: 'flat', dome: 1, coupe: 1, hoodscoop: 0.055, cls: 'Muscle cars', face: 'slit', rim: 'ten', crest: 0.03, name: 'Ravager 6.2', kind: 'Supercharged muscle coupe', L: 5.02, W: 1.99, H: 1.44, wb: 2.95, R: 0.366, tw: 0.3, off: 0.1, low: 0.15,
+    deck: [[2.51, 0.78], [2.4, 0.9], [1.9, 0.99], [1.0, 1.03], [0, 1.02], [-1.0, 1.05], [-1.8, 1.1], [-2.35, 1.11], [-2.51, 1.0]], cabin: [0.6, -0.12, -0.95, -1.98], tuck: 0.73, wing: 0.22, ducts: 0, light: 'halo', tail: 'bars', color: 0x5b2a86, sedan: 1, price: 46000, pipes: [0.56, 0.7],},
+  { id: 'dominion', nose: 'flat', coupe: 1, bumper: 1, stripe: 1, hoodscoop: 0.04, sidevent: 1, cls: 'Muscle cars', face: 'retro', rim: 'dish', crest: 0.028, name: 'Dominion 70', kind: 'Classic big-block coupe', L: 4.9, W: 1.93, H: 1.37, wb: 2.79, R: 0.352, tw: 0.27, off: 0.12, low: 0.18,
+    deck: [[2.45, 0.8], [2.36, 0.88], [1.9, 0.94], [1.0, 0.98], [0, 0.97], [-1.0, 0.99], [-1.7, 1.0], [-2.3, 0.95], [-2.45, 0.86]], cabin: [0.5, 0.0, -0.8, -2.16], tuck: 0.7, wing: 0.14, ducts: 0, light: 'twin', tail: 'slots', color: 0x1f6b4a, accent: 0xe6e2d6, sedan: 1, price: 28000, metal: 0.25, pipes: [0.6],},
+  { id: 'calder', lamp: [0.1, 0.44, 0.6, 0.93, 0.13], crease: [0.52, 0.74], cls: 'Supercars', face: 'edge', rim: 'six', scoop: 1, crest: 0.068, name: 'Calder S8', kind: 'Flat-plane V8, mid-engine', L: 4.63, W: 2.03, H: 1.23, wb: 2.72, R: 0.356, tw: 0.31, off: -0.02, low: 0.12,
+    deck: [[2.31, 0.52], [2.1, 0.65], [1.55, 0.78], [0.9, 0.87], [0, 0.92], [-0.9, 1.0], [-1.7, 1.03], [-2.15, 1.01], [-2.31, 0.92]], cabin: [1.14, 0.2, -0.45, -1.42], tuck: 0.61, wing: 0.5, ducts: 0, light: 'slim', tail: 'claw', color: 0xf0a80c, price: 76000, pipes: [0.07, 0.19],},
+  { id: 'regent', nose: 'flat', dome: 1, cls: 'Sport sedans', face: 'crest', rim: 'six', crest: 0.026, name: 'Regent V8', kind: 'Supercharged luxury sedan', L: 5.0, W: 1.9, H: 1.43, wb: 2.95, R: 0.362, tw: 0.28, off: 0.1, low: 0.15,
+    deck: [[2.5, 0.77], [2.36, 0.89], [1.8, 0.98], [1.0, 1.02], [0, 1.01], [-1.0, 1.04], [-1.8, 1.09], [-2.36, 1.11], [-2.5, 1.0]], cabin: [0.86, 0.12, -1.02, -1.92], tuck: 0.74, wing: 0.12, ducts: 1, light: 'hook', tail: 'vert', color: 0x23262b, sedan: 1, price: 54000, crease: [0.72, 0.84],},
+  { id: 'saetta', lamp: [0.13, 0.5, 0.5, 0.92, 0.15], nose: 'shark', crease: [0.45, 0.74], cls: 'Supercars', face: 'fang', rim: 'turbine', scoop: 1, louver: 1, crest: 0.04, name: 'Saetta V10', kind: 'Sharp-edged V10 wedge', L: 4.52, W: 2.0, H: 1.16, wb: 2.62, R: 0.35, tw: 0.3, off: 0.03, low: 0.115,
+    deck: [[2.26, 0.45], [2.0, 0.6], [1.4, 0.75], [0.8, 0.83], [0, 0.87], [-0.9, 0.93], [-1.6, 0.92], [-2.1, 0.88], [-2.26, 0.8]], cabin: [1.36, 0.14, -0.5, -1.92], tuck: 0.6, wing: 0.05, ducts: 0, light: 'y', tail: 'slim', color: 0x86b81a, price: 84000, pipes: [0.3, 0.42], pipeY: 0.26,},
+  { id: 'volanta', lamp: [0.06, 0.4, 0.62, 0.94, 0.11], crease: [0.56, 0.7], cls: 'Hypercars', face: 'band', rim: 'five', visor: 1, crest: 0.07, name: 'Volanta 1000', kind: 'Hybrid V8 berlinetta', L: 4.7, W: 1.97, H: 1.18, wb: 2.65, R: 0.355, tw: 0.3, off: 0.03, low: 0.12, scoop: 1,
+    deck: [[2.35, 0.55], [2.1, 0.66], [1.5, 0.75], [0.9, 0.83], [0, 0.89], [-0.9, 0.98], [-1.6, 0.99], [-2.15, 0.95], [-2.35, 0.87]], cabin: [1.28, 0.38, -0.32, -1.56], tuck: 0.58, wing: 0.1, ducts: 0, light: 'hook', tail: 'sq', color: 0xb80d16, price: 185000, pipes: [0.16], pipeY: 0.3,},
+  { id: 'ardent', lamp: [0.2, 0.34, 0.66, 0.92, 0.09], crease: [0.5, 0.66], cls: 'Track cars', face: 'socket', rim: 'ten', roofscoop: 1, scoop: 1, crest: 0.09, name: 'Ardent R', kind: 'Featherweight track weapon', L: 4.6, W: 1.95, H: 1.19, wb: 2.67, R: 0.352, tw: 0.3, off: 0.03, low: 0.11,
+    deck: [[2.3, 0.54], [2.05, 0.63], [1.5, 0.71], [0.95, 0.78], [0, 0.83], [-0.9, 0.97], [-1.6, 1.0], [-2.1, 0.97], [-2.3, 0.88]], cabin: [1.42, 0.5, -0.28, -1.34], tuck: 0.54, wing: 0.95, ducts: 0, light: 'blade', tail: 'hook', color: 0xe85a08, price: 142000, pipes: [0.12], pipeY: 0.36,},
+  { id: 'cup', nose: 'shark', cls: 'Track cars', face: 'track', rim: 'mesh', nostril: 1, roofdark: 1, hoodcut: 1, crest: 0.062, name: 'Nordwind Cup', kind: 'Rear-engine race car for the road', L: 4.57, W: 1.96, H: 1.27, wb: 2.46, R: 0.352, tw: 0.3, off: -0.03, low: 0.12,
+    deck: [[2.28, 0.55], [2.12, 0.67], [1.6, 0.79], [1.0, 0.86], [0, 0.9], [-0.9, 0.96], [-1.6, 0.97], [-2.12, 0.88], [-2.28, 0.76]], cabin: [1.0, 0.2, -0.46, -1.98], tuck: 0.64, wing: 0.9, ducts: 1, light: 'round', tail: 'slim', color: 0xe9edf0, accent: 0x9c1414, price: 72000, pipes: [0.08],},
+  { id: 'raiden', nose: 'flat', coupe: 1, cls: 'Sports cars', face: 'square', rim: 'ten', crest: 0.04, name: 'Raiden R4', kind: 'All-wheel-drive twin-turbo coupe', L: 4.71, W: 1.91, H: 1.38, wb: 2.78, R: 0.356, tw: 0.285, off: 0.06, low: 0.14,
+    deck: [[2.35, 0.7], [2.2, 0.83], [1.7, 0.94], [1.0, 1.0], [0, 1.0], [-1.0, 1.04], [-1.7, 1.08], [-2.2, 1.07], [-2.35, 0.95]], cabin: [0.68, -0.04, -0.78, -1.86], tuck: 0.69, wing: 0.42, ducts: 1, light: 'matrix', tail: 'rings', color: 0x34457a, sedan: 1, price: 52000, nostril: 1,},
+  { id: 'akari', lamp: [0.16, 0.5, 0.64, 0.92, 0.14], nose: 'beak', dome: 1, crease: [0.6, 0.74], cls: 'Sports cars', face: 'pike', rim: 'y', crest: 0.085, name: 'Akari 3.0', kind: 'Compact straight-six coupe', L: 4.38, W: 1.87, H: 1.29, wb: 2.47, R: 0.35, tw: 0.265, off: 0.08, low: 0.13,
+    deck: [[2.19, 0.55], [2.0, 0.7], [1.5, 0.82], [0.8, 0.91], [0, 0.94], [-0.9, 0.98], [-1.5, 1.03], [-2.0, 1.04], [-2.19, 0.95]], cabin: [0.46, -0.24, -0.76, -1.72], tuck: 0.6, wing: 0.28, ducts: 1, light: 'slim', tail: 'claw', color: 0x2fa3c7, price: 27000, pipes: [0.5],},
+  { id: 'brennerc', coupe: 1, cls: 'Sports cars', face: 'tall', rim: 'y', crest: 0.05, name: 'Brenner C3', kind: 'Straight-six sport coupe', L: 4.79, W: 1.9, H: 1.39, wb: 2.86, R: 0.36, tw: 0.285, off: 0.09, low: 0.14, dome: 1, crease: [0.68, 0.8],
+    deck: [[2.4, 0.7], [2.24, 0.82], [1.75, 0.93], [1.0, 0.99], [0, 0.99], [-1.0, 1.0], [-1.7, 1.04], [-2.25, 1.03], [-2.4, 0.92]], cabin: [0.74, 0.0, -0.78, -1.9], tuck: 0.71, wing: 0.16, ducts: 1, light: 'slim', tail: 'hook', color: 0xc9b012, sedan: 1, price: 44000, roofdark: 1,},
+  { id: 'eisen', lamp: [0.08, 0.42, 0.6, 0.92, 0.12], crease: [0.44, 0.66], cls: 'Hypercars', face: 'jaw', rim: 'aero', fin: 1, roofscoop: 1, crest: 0.08, name: 'Eisen Zero', kind: 'Racing hybrid, 11 000 rpm', L: 4.76, W: 2.02, H: 1.15, wb: 2.72, R: 0.362, tw: 0.32, off: 0.05, low: 0.1, visor: 1,
+    deck: [[2.38, 0.46], [2.1, 0.58], [1.5, 0.67], [0.95, 0.74], [0, 0.79], [-0.9, 0.88], [-1.6, 0.92], [-2.15, 0.9], [-2.38, 0.8]], cabin: [1.5, 0.52, -0.3, -1.6], tuck: 0.52, wing: 0.85, ducts: 1, light: 'matrix', tail: 'hex', color: 0x9aa3ab, price: 240000, pipes: [0], pipeY: 0.32,},
+  { id: 'lindau', cls: 'Sports cars', face: 'octa', rim: 'five', crest: 0.036, name: 'Lindau 2.5', kind: 'Five-cylinder hot hatch', L: 4.39, W: 1.86, H: 1.44, wb: 2.63, R: 0.348, tw: 0.255, off: 0.1, low: 0.15,
+    deck: [[2.19, 0.72], [2.05, 0.84], [1.6, 0.94], [0.95, 1.0], [0, 1.0], [-1.0, 1.02], [-1.7, 1.04], [-2.08, 1.02], [-2.19, 0.94]], cabin: [0.92, 0.28, -1.32, -2.1], tuck: 0.76, wing: 0.12, ducts: 1, light: 'blade', tail: 'slim', color: 0x2f8a3c, sedan: 1, price: 34000, pipes: [0.5],},
 ];
 // how a car looks and how it drives, in one record; top is worked out from engine, gearing and drag
 export const CARS = LOOKS.map((l) => { const c = { ...l, ...SPECS[l.id] }; c.top = derive(c).top; return c; });
-export const CLASSES = ['Hypercars', 'Supercars', 'Grand tourers', 'Sport sedans'];
+export const CLASSES = ['Hypercars', 'Supercars', 'Track cars', 'Grand tourers', 'Sports cars', 'Muscle cars', 'Sport sedans'];
 export const COLORS = [0xd63a12, 0xe8b21a, 0x1c4fa8, 0x7d1220, 0xe9edf0, 0x22262c, 0x1f6b4a, 0x8c949c];
 
 export { rimColour };
@@ -81,7 +108,7 @@ function damaged(s, glass) {
 }
 // ---- taking a car to pieces. Each panel is cut out along its own shut lines; a dark inner skin stays behind, so you look into the car and not through it
 function regions(c) {
-  const hl = c.L / 2, [c0, , c2, c3] = c.cabin, f0 = c.wb / 2 + c.off, r0 = -c.wb / 2 + c.off, W = c.W / 2, f = Math.min(c0 - 0.12, f0 - c.R - 0.12), b = c.sedan ? -0.12 : c2 + 0.12;
+  const hl = c.L / 2, [c0, , c2, c3] = c.cabin, f0 = c.wb / 2 + c.off, r0 = -c.wb / 2 + c.off, W = c.W / 2, f = Math.min(c0 - 0.12, f0 - c.R - 0.12), b = c.sedan && !c.coupe ? -0.12 : c2 + 0.12;
   return (x, y, z, nx, ny) => { const X = Math.abs(x); if (z > hl - 0.34 || (z > f0 + c.R + 0.05 && y < 0.6)) return 'nose'; if (z < -hl + 0.34 || (z < r0 - c.R - 0.05 && y < 0.6)) return 'tail'; if (ny > 0.5 && X < W * 0.74 && z > c0 + 0.05) return 'bonnet'; if (ny > 0.5 && X < W * 0.74 && z < c3 + 0.06) return 'boot'; if (X > W - 0.36 && z < f && z > b && y > c.low + 0.12 && y < c.H * 0.74 && Math.abs(nx) > 0.3) return x > 0 ? 'doorL' : 'doorR'; if (z > f0 - c.R - 0.1 && X > W - 0.5 && y > 0.3 && y < 0.95) return x > 0 ? 'wingL' : 'wingR'; return ''; };
 }
 const LOST = { front: ['nose', 'bonnet', 'doorL', 'wingR', 'wingL'], rear: ['tail', 'boot', 'doorR', 'doorL'], left: ['doorL', 'nose', 'bonnet', 'wingL', 'tail'], right: ['doorR', 'nose', 'bonnet', 'wingR', 'tail'] }, WHEELS = { front: [0, 1], rear: [2, 3], left: [0, 2], right: [1, 3] }; // wheels: front left, front right, rear left, rear right

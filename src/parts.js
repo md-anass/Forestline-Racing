@@ -135,7 +135,7 @@ export const LIVERY = [['None', 0], ['Twin stripes', 300], ['Side sweep', 500], 
 export const LAMPS = [['Factory', null], ['Blade', 'blade'], ['Matrix', 'matrix'], ['Hook', 'hook'], ['Slim line', 'slim'], ['Twin arrow', 'y'], ['Ringed', 'angel']];
 export const BEAM = [['White', 0xe4edff], ['Ice blue', 0x9cc4ff], ['Warm yellow', 0xffd27a], ['Smoked', 0xaab4c0]];
 const LP = 900;
-export const lampFits = (c) => c.light !== 'round' && c.light !== 'twin';
+export const lampFits = (c) => !['round', 'twin', 'halo'].includes(c.light);
 export const lookPrice = (k, i) => (BODY[k] ? BODY[k].o[i].p || 0 : k === 'finish' ? FINISH[i][1] : k === 'tint' ? TINT[i][1] : k === 'livery' ? LIVERY[i][1] : k === 'rim' ? (i ? 1500 : 0) : k === 'lamp' ? (i ? LP : 0) : 0);
 function dress(n, c, l) {
   const g = []; for (const k in BODY) if (l[k]) { n[k === 'back' ? 'rearb' : k] = l[k]; g.push(k + l[k]); } if (l.lamp && lampFits(c)) { n.light = LAMPS[l.lamp][1]; g.push('i' + l.lamp); }
