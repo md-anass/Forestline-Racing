@@ -108,7 +108,7 @@ export function frame(now, warm) {
   let dt = warm ? 0.016 : Math.min(0.1, Math.max(0.001, (now - game.last) / 1000)); const real = warm ? dt : Math.min(1, Math.max(0.001, (now - game.last) / 1000)); game.histT += real; game.last = now;
   if (game.state === 'pause') dt = 0; dt = pace(dt); game.clock += dt; U.uTime.value = game.clock;
   if (game.state === 'drive' || game.state === 'count') {
-    input(dt); if (stunt.wreck) { ctl.throttle = 0; ctl.brake = 0.25; ctl.steer = 0; ctl.hand = false; } game.acc = Math.min(game.acc + dt, 0.12);
+    input(dt); if (stunt.wreck) { ctl.throttle = 0; ctl.brake = 0.25; ctl.steer = 0; ctl.hand = game.player.speed < 1; } game.acc = Math.min(game.acc + dt, 0.12);
     env.world = game.openWorld; env.race = game.race; env.player = game.player; env.cars = game.rivals; env.cops = game.cops; env.eye = game.cam.position; env.t = game.clock;
     while (game.acc >= 1 / 120) { game.acc -= 1 / 120; if (game.state === 'count') { game.player.step(1 / 120, { throttle: 0, brake: 0, steer: ctl.steer, hand: true }); game.player.rpm = lerp(game.player.rpm, 0.2 + ctl.throttle * 0.6, 0.05); } else game.player.step(1 / 120, ctl); for (const r of game.rivals) r.step(1 / 120, game.state === 'drive' && !r.wreck); bumpCars(); }
     for (const r of game.rivals) r.draw(); if (game.race) { raceUpdate(dt); if (game.ghost && game.state === 'drive') ghostUpdate(); } if (game.mode && game.state === 'drive') modeUpdate(dt); effects(dt);

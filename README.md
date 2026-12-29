@@ -29,6 +29,8 @@ The race locations are Red Mesa Canyon, Azure Cliffs, Skyline Expressway (a city
 | --- | --- |
 | WASD / arrows | Drive |
 | Space | Handbrake |
+| S | Brake; reverse once the car has stood still for a moment |
+| W + S or W + Space | At a standstill: burnout. While moving, W + S brakes |
 | E, left click or the Fire button | Fire (arena) |
 | Q | Switch weapon (arena) |
 | C / B | Camera / look back |
@@ -43,8 +45,10 @@ Gearbox (automatic or manual), ABS and traction control are separate choices in 
 
 ## How it drives
 - Steering key held down: the front tyres go to their best grip and stay there, so holding it longer does not push the car wide.
+- Full power in a slow bend: the rear-drive cars step out a little and stay under control, the others mostly grip. Without traction control most of them slide.
 - Drift (rear and all-wheel drive): turn in, pull the handbrake for half a second, let go and keep the throttle on. Tap the opposite way to hold the angle. To finish, hold the opposite way or lift off.
-- The front-wheel drive Meridian slides on the handbrake but pulls itself straight again.
+- The front-wheel drive Meridian slides on the handbrake but pulls itself straight again. Lifting off in a bend turns it in.
+- Before-and-after figures and a checklist for trying it by hand: [docs/driving.md](docs/driving.md).
 - With the manual gearbox the car stays in gear until you press X; a hint appears at the rev limiter.
 
 ## Slow computer?
@@ -73,7 +77,7 @@ Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflectio
 `assets.js` and `game.js` are built files. They are kept in Git so any version runs without a build step.
 
 ## Tests
-`npm run test:cars` measures all 12 cars, and `npm run test:driving` checks ABS, traction control, gears, driven wheels, stability and drifting. `npm run test:collisions` checks crashes and `npm run test:ai` drives opponents and traffic through the real world. `npm run test:handling` drives every car with keyboard keys: steering, grip, braking, drifting and recovery. `npm run test:tracks` checks the five locations: slopes, bridges, jumps, barriers and opponents. They need no browser; run them one at a time, because the timing check fails on a busy computer.
+`npm run test:cars` measures all 12 cars, and `npm run test:driving` checks ABS, traction control, gears, driven wheels, stability and drifting. `npm run test:collisions` checks crashes and `npm run test:ai` drives opponents and traffic through the real world. `npm run test:handling` drives every car with keyboard keys: steering, grip, braking, drifting and recovery. `npm run test:dynamics` checks every combination of keys: burnouts, emergency stops, power slides, reverse and random keys. `npm run test:tracks` checks the five locations: slopes, bridges, jumps, barriers and opponents. They need no browser; run them one at a time, because the timing check fails on a busy computer.
 
 `node tests/handling.mjs` prints the handling tables, `--from <folder>` does the same for another copy of the game to compare with, and `--roads` drives the real roads with keys only.
 

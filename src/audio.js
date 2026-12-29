@@ -1,4 +1,5 @@
 // All sound is synthesised: engine, tyres, wind and race beeps.
+const clampS = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export class Sound {
   start() {
     if (this.c) { this.c.resume(); return; }
@@ -14,7 +15,7 @@ export class Sound {
     for (const [o, m] of this.osc) o.frequency.setTargetAtTime(f * m * 1.5, t, 0.03);
     this.lp.frequency.setTargetAtTime(260 + v.rpm * 1500 + thr * 900, t, 0.05); this.eng.gain.setTargetAtTime(on ? 0.1 + thr * 0.13 : 0, t, 0.06);
     this.wind[0].gain.setTargetAtTime(on ? Math.min(0.3, v.speed * v.speed * 0.00006) : 0.01, t, 0.1); this.wind[1].frequency.setTargetAtTime(300 + v.speed * 14, t, 0.1);
-    this.tyre[0].gain.setTargetAtTime(on && !v.air ? Math.min(0.3, v.slip * 0.5 + (v.surf === 1 ? v.speed * 0.003 : 0)) : 0, t, 0.05); this.tyre[1].frequency.setTargetAtTime(v.surf === 0 ? 1100 : v.surf === 1 ? 420 : 2300, t, 0.05);
+    this.tyre[0].gain.setTargetAtTime(on && !v.air ? Math.min(0.3, v.slip * 0.5 + (v.surf === 0 ? clampS(v.wspin - 0.25) * 0.3 + (v.lock || 0) * 0.16 : 0) + (v.surf === 1 ? v.speed * 0.003 : 0)) : 0, t, 0.05); this.tyre[1].frequency.setTargetAtTime(v.surf === 0 ? 1100 : v.surf === 1 ? 420 : 2300, t, 0.05);
   }
   siren(v) { if (!this.c) return; if (!this.sr) { if (!v) return; const o = this.c.createOscillator(), l = this.c.createOscillator(), lg = this.c.createGain(); this.sr = this.c.createGain(); this.sr.gain.value = 0; o.type = 'triangle'; o.frequency.value = 900; l.frequency.value = 0.45; lg.gain.value = 330; l.connect(lg); lg.connect(o.frequency); o.connect(this.sr); this.sr.connect(this.g); o.start(); l.start(); } this.sr.gain.setTargetAtTime(v * 0.16, this.c.currentTime, 0.15); }
   beep(f, d = 0.15) { if (!this.c) return; const o = this.c.createOscillator(), k = this.c.createGain(), t = this.c.currentTime; o.frequency.value = f; k.gain.setValueAtTime(0.16, t); k.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(k); k.connect(this.g); o.start(); o.stop(t + d); }

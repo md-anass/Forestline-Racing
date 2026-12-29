@@ -9,8 +9,8 @@ export const TUNE = { lo: 9, look: 0.2, w: 2, ice: 0.9, yaw: 0.05, d: 1.9 };
 export const FAR = 260; // beyond this many metres from the camera a car slides along its line, which costs next to nothing
 export const env = { world: null, race: null, player: null, cars: [], cops: [], eye: { x: 0, z: 0 }, t: 0 }; // what drivers can see; filled in once per frame
 export const LEVELS = { easy: { name: 'Easy', skill: 0.9, power: 0.9, band: [0.84, 1.04] }, normal: { name: 'Normal', skill: 1, power: 1, band: [0.88, 1.08] }, hard: { name: 'Hard', skill: 1.07, power: 1.08, band: [0.95, 1.1] } };
-// Rivals keep their own engine, gearbox, weight and suspension. For a close race their power is moved towards 380 hp per tonne and they share one tyre.
-export const rival = (s, k = 1) => ({ ...s, power: lerp(1, 0.38 / (derive(s).hp / s.mass), 0.6) * k, grip: 1.16, ice: 1.3, awd: 0.4, drift: 0.8 });
+// Rivals keep their own engine, gearbox, weight and suspension, but no turbo delay: their right foot reckons with the full torque. For a close race their power is moved towards 380 hp per tonne and they share one tyre.
+export const rival = (s, k = 1) => ({ ...s, engine: '', power: lerp(1, 0.38 / (derive(s).hp / s.mass), 0.6) * k, grip: 1.16, ice: 1.3, awd: 0.4, drift: 0.8 });
 
 // ---- traffic lights. The big lamps on the arms face the streets that run east-west; `across` is the north-south street, which goes while those are red (small lamps on the masts).
 export const PHASE = 1.5; // seconds per step, eight steps to a cycle: four red, three green, one amber
@@ -96,7 +96,7 @@ export class Pilot {
     }
     const at = p.i(Math.round((this.s + dir * (3 + v * 0.16)) / p.step)); let want = go ? Math.min(this.prof[at], this.prof[p.i(Math.round(this.s / p.step))]) : 0; const held = this.need > 0; this.need = 0; this.held = held;
     if (R && race) { want = Math.min(want * clamp(1 + (R.dist - this.s) / 900, this.band[0], this.band[1]), this.cap[at]); if (this.done) want *= 0.45; if (!p.closed && this.s > p.len - 26 - v * 1.6) want = 0; }
-    this.red = false; if (this.stops && go) want = this.lights(want, v);
+    const held0 = this.red; this.red = false; if (this.stops && go) want = this.lights(want, v, held0);
     // ---- everything on the road nearby, then a way past it or a safe distance behind it
     const reach = 14 + v * (race ? 2 : 3.4); on = 0; const P = env.player; if (P) this.note(P.x, P.z, P.vx, P.vz, reach, P.yaw); for (const d of env.cars) if (d !== this) this.note(d.ph.x, d.ph.z, d.ph.vx, d.ph.vz, reach, d.ph.yaw); for (const k of env.cops) this.note(k.v.x, k.v.z, k.v.vx, k.v.vz, reach, k.v.yaw); if (this.world.slabs && !this.far) for (const k of this.world.slabs) this.note(k.x, k.z, k.vx, k.vz, reach, k.yaw);
     const n = this.line(this.s, 0, this.o), here = this.far ? n.lat + this.shift : (h.x - n.x) * Math.cos(n.yaw) - (h.z - n.z) * Math.sin(n.yaw) + n.lat, base = race ? n.lat + this.base * (this.s < 260 && R ? 0.7 : 0.25) : this.base; this.sideT -= dt;
@@ -120,9 +120,9 @@ export class Pilot {
   }
   // the steady braking it takes to be down to speed u within `gap` metres; ignored while a gentle lift would do
   brakeFor(v, u, gap) { if (v > u) { const a = (v * v - u * u) / (2 * Math.max(0.25, gap)); if (a > (this.held ? 0.7 : 1.4)) this.need = Math.max(this.need, Math.min(a, 9)); } }
-  lights(want, v) {
+  lights(want, v, stopping) { // a driver who has decided to stop at an amber light does not change their mind
     let best = 1e9, stop = null; const L = this.path.len; for (const q of this.stops) { let g = (q.s - this.s) * this.dir; if (this.path.closed) g = ((g % L) + L) % L; if (g < best) { best = g; stop = q; } } this.lit = !!stop && best < 45; if (!stop || best > 70) return want;
-    const lamp = signal(stop.k, stop.across, env.t); if (lamp === 2 || (lamp === 1 && best < (v * v) / 7)) return want; this.red = true; const gap = Math.max(0, best - 1); if (gap < 0.4 && v < 1.5) this.need = 3; else this.brakeFor(v, 0, gap); return gap < 0.4 ? 0 : Math.min(want, Math.sqrt(2 * 2.2 * gap));
+    const lamp = signal(stop.k, stop.across, env.t); if (lamp === 2 || (lamp === 1 && !stopping && best < Math.min((v * v) / 7, v * 1.3 - 1))) return want; this.red = true; const gap = Math.max(0, best - 1); if (gap < 0.4 && v < 1.5) this.need = 3; else this.brakeFor(v, 0, gap); return gap < 0.4 ? 0 : Math.min(want, Math.sqrt(2 * 2.2 * gap));
   }
   drive(dt, go, want, off, n, here) {
     const h = this.ph, c = this.ctl, v = h.speed, ice = h.surf === 2, fwd = v > 4 && h.vF > 0, wide = Math.abs(here) - this.limit - 1.4;
