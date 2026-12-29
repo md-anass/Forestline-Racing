@@ -7,6 +7,13 @@ const { derive, bench, trial, torqueAt, Vehicle, P, SPECS, UNITS } = await impor
 export const CARS = [...readFileSync('src/cars.js', 'utf8').matchAll(/\{ id: '(\w+)'.*?name: '([^']+)'.*?L: ([\d.]+), W: ([\d.]+), H: ([\d.]+), wb: ([\d.]+), R: ([\d.]+), tw: ([\d.]+).*?wing: ([\d.]+)/gs)].map((m) => ({ id: m[1], name: m[2], L: +m[3], W: +m[4], H: +m[5], wb: +m[6], R: +m[7], tw: +m[8], wing: +m[9], ...SPECS[m[1]] }));
 const car = (id) => CARS.find((c) => c.id === id), f = (v, n = 2) => (v === undefined ? '-' : v.toFixed(n)); let bad = 0, n = 0;
 const ok = (name, good, note = '') => { n++; if (!good) bad++; if (!good || process.argv.includes('-v')) console.log(`${good ? 'ok  ' : 'FAIL'} ${name} ${note}`); };
+if (process.argv.includes('--table')) { // every part on its own on one car, for docs/garage.md
+  const c = car(process.argv[process.argv.indexOf('--table') + 1] || 'halden'), row = (name, b) => { const s = P.built(c, b), d = derive(s), t = trial(s); console.log(`| ${name} | ${Math.round(d.hp)} | ${Math.round(s.mass)} | ${f(t.t100)} | ${f(t.t200, 1)} | ${Math.round(t.top)} | ${f(t.stop, 1)} | ${Math.round(t.hot)} | ${f(t.g)} | ${f(t.turn)} |`); }, E = () => ({ parts: {}, tune: {}, look: {} });
+  console.log(`${c.name}\n| Part | hp | kg | 0-100 s | 0-200 s | Top km/h | 100-0 m | 4th stop from 200 m | Bend at 100 g | Turn-in s |\n|---|---|---|---|---|---|---|---|---|---|`); row('Factory', E());
+  for (const k in P.PARTS) if (k !== 'swap') P.optionsOf(k, c, {}).forEach((o, i) => { const b = E(); if (k === 'width' && i === 3) b.look.wide = 1; if (i && !P.why(k, i, c, b)) { b.parts[k] = i; row(`${P.PARTS[k].name}: ${o.n}${k === 'width' && i === 3 ? ' with wide body' : ''}`, b); } });
+  for (const k in P.BODY) P.BODY[k].o.forEach((o, i) => { if (i) { const b = E(); b.look[k] = i; row(`${P.BODY[k].name}: ${o.n}`, b); } });
+  for (const id of Object.keys(SPECS)) if (P.fits(c, id)) { const b = E(); b.parts.engine = id; row(`Engine: ${SPECS[id].engine}`, b); } process.exit(0);
+}
 const T = (id, b) => trial(P.built(car(id), b)), S = (id, b) => P.built(car(id), b);
 const line = (name, r, s) => console.log(name.padEnd(34), `${Math.round(r.hp)} hp ${Math.round(P.peakOf(s.torque))} Nm ${s.mass} kg  0-100 ${f(r.t100)}  0-200 ${f(r.t200, 1)}  top ${Math.round(r.top)}  100-0 ${f(r.stop, 1)}  bend ${f(r.g)} g  turn-in ${f(r.turn, 3)}  hot stop ${f(r.hot, 0)}/${f(r.cold, 0)}`);
 
