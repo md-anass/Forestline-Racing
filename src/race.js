@@ -13,7 +13,10 @@ import { attachKit } from './kits.js';
 import { CARS, COLORS } from './cars.js';
 import { flash } from './hud.js';
 import { clamp } from './noise.js';
+import { credits, earn, money } from './build.js';
 
+// what an event pays, shown with its result
+export function reward(v) { const got = earn(v); $('#rcash').textContent = got ? `Earned ${money(got)}, you have ${money(credits())}` : ''; }
 export function parkOutside() {
   if (!G.spot) { let best = 1e9, bx = 0, bz = 0; for (let a = 0; a < 6.28; a += 0.05) for (let r = 280; r < 470; r += 6) { const x = -350 + Math.cos(a) * r, z = 250 + Math.sin(a) * r, h = game.openWorld.raw(x, z), d = Math.abs(h + 1.4) + Math.abs(a - 0.6) * 0.8; if (d < best) { best = d; bx = x; bz = z; } } G.spot = [bx, bz, Math.atan2(-350 - bx, 250 - bz) + 0.9]; }
   swapWorld(game.openWorld); game.player.reset(...G.spot); G.snapCam = true;
@@ -64,7 +67,7 @@ export function raceUpdate(dt) {
   if (!p.closed && game.race.dist > 500 && !game.race.moved) { game.race.moved = 1; placeArch(p.at(game.race.end, {})); }
   if (!game.race.finish && game.race.dist >= game.race.end) {
     game.race.finish = game.race.t; const key = bestKey(), old = store[key], rec = !old || game.race.t < old; if (rec) { store[key] = game.race.t; if (game.ghost) store[ghostKey()] = { c: Math.min(game.carI, 11), id: CARS[game.carI].id, d: game.ghost.rec }; save(); }
-    $('#rtitle').textContent = game.race.e.solo ? 'Run complete' : game.race.pos === 1 ? 'You won' : `Finished ${['', '1st', '2nd', '3rd', '4th', '5th', '6th'][game.race.pos]}`; $('#rtime').textContent = fmt(game.race.t); $('#rbest').textContent = rec ? 'New personal best' : `Best ${fmt(old)}`; setTimeout(() => { if (game.race && game.race.finish) $('#result').hidden = false; }, 1600); sound.beep(990, 0.6);
+    $('#rtitle').textContent = game.race.e.solo ? 'Run complete' : game.race.pos === 1 ? 'You won' : `Finished ${['', '1st', '2nd', '3rd', '4th', '5th', '6th'][game.race.pos]}`; $('#rtime').textContent = fmt(game.race.t); $('#rbest').textContent = rec ? 'New personal best' : `Best ${fmt(old)}`; reward(game.race.e.solo ? 700 + (rec && old ? 900 : 0) : [0, 3600, 2500, 1800, 1200, 800, 500][game.race.pos] * clamp(game.race.t / 100, 0.6, 1.8) * ({ easy: 0.8, hard: 1.3 }[store.level] || 1)); setTimeout(() => { if (game.race && game.race.finish) $('#result').hidden = false; }, 1600); sound.beep(990, 0.6);
   }
 }
 export const bestKey = () => (game.event === 'trial' && game.mapK !== 'forest' ? `best_trial_${game.mapK}` : `best_${game.event}`), ghostKey = () => (game.mapK === 'forest' ? 'ghost' : `ghost_${game.mapK}`);

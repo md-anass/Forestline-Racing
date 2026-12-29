@@ -1,16 +1,16 @@
 // The workshop inside the garage: tabs for parts, adjustments, looks, the dyno and saved builds.
 // Every figure on the sheet comes from driving the built car in the physics (bench, trial) or from its own torque curve; nothing is typed in here.
-import { $, $$, G, ORDER, game, save, sound, store } from './state.js';
+import { $, $$, ORDER, game, save, sound, store } from './state.js';
 import { CARS, CLASSES } from './cars.js';
 import { SPECS, UNITS } from './specs.js';
-import { BEAM, BODY, FINISH, LAMPS, LIVERY, PAINTS, PARTS, RIMC, RIMS, TINT, built, engineName, fits, lampFits, limits, optionsOf, setting, tidy, valueOf, why } from './parts.js';
-import { buildOf, buyCar, copy, credits, dropBuild, fresh, hasPart, keep, money, owned, pay, price, saveBuild, savedOf, specOf } from './build.js';
+import { BEAM, BODY, FINISH, LAMPS, LIVERY, PAINTS, PARTS, RIMC, RIMS, TINT, engineName, fits, lampFits, limits, optionsOf, setting, tidy, valueOf, why } from './parts.js';
+import { buildOf, buyCar, copy, credits, dropBuild, fresh, keep, money, owned, pay, price, saveBuild, savedOf, specOf } from './build.js';
 import { derive, torqueAt, trial } from './physics.js';
 import { clamp } from './noise.js';
 import { setCar } from './main.js';
 import { pickCar } from './menu.js';
 
-const TABS = { cars: 'Cars', engine: 'Engine', drive: 'Drivetrain', handling: 'Handling', body: 'Body', paint: 'Paint', dyno: 'Dyno', builds: 'Builds' };
+const TABS = { cars: 'Cars', engine: 'Engine', paint: 'Paint', dyno: 'Dyno', builds: 'Builds' };
 const S = { tab: 'cars', pend: null, before: null, ref: 'factory', note: {}, run: 0 }, car = () => CARS[game.carI], cur = () => game.draft || buildOf(car());
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), hex = (c) => '#' + c.toString(16).padStart(6, '0');
 export const shopTab = () => S.tab;
@@ -50,7 +50,7 @@ export function dropDraft() { if (!game.draft) return; game.draft = null; S.pend
 function put(b, off, note) { const c = car(), was = buildOf(c); keep(c, b); game.draft = null; S.pend = null; S.before = { id: c.id, b: was }; S.off = off; if (note) S.said = note; }
 // Choose option i of part k. What is free or already paid for goes straight on; anything else is shown on the car first, with its price.
 export function choose(kind, k, i) {
-  const c = car(), b = copy(kind === 'part' && S.pend && S.pend.k === k ? buildOf(c) : buildOf(c)), at = kind === 'part' ? (k === 'swap' ? 'engine' : k) : k, box = kind === 'part' ? b.parts : b.look; if (i || i === 0) box[at] = i; if (!i && kind === 'part') delete box[at];
+  const c = car(), b = copy(buildOf(c)), at = kind === 'part' ? (k === 'swap' ? 'engine' : k) : k, box = kind === 'part' ? b.parts : b.look; if (i || i === 0) box[at] = i; if (!i && kind === 'part') delete box[at];
   if (kind === 'part') { const w = why(k, i, c, b); if (w) { S.note[k] = w; paintShop(); return; } if (k === 'swap') { delete b.parts.air; for (const t of ['boost', 'rev', 'final']) delete b.tune[t]; } if (k === 'air') delete b.tune.boost; }
   if (kind === 'look' && !i && !['paint', 'ink', 'num'].includes(k)) delete box[at]; const off = tidy(c, b), p = price(c, kind, k, i, b), name = kind === 'part' ? (k === 'swap' ? engineName(i || c.id) : optionsOf(k, c, b.parts)[i || 0].n) : lookName(k, i); S.note[k] = '';
   if (JSON.stringify(b) === JSON.stringify(buildOf(c))) { game.draft = null; S.pend = null; } else if (!p && owned(c)) put(b, off, ''); else { game.draft = b; S.pend = { kind, k, i, p, name, off }; } look();
@@ -71,7 +71,7 @@ function parts(tab) {
   const c = car(), b = cur(), p = b.parts, L = limits(c, b); let h = '';
   for (const k in PARTS) { const P = PARTS[k]; if (P.tab !== tab) continue;
     if (P.swap) { const E = Object.keys(UNITS).filter((id) => !fits(c, id)), now = p.engine || c.id; h += `<div class="part"><h3>Engine</h3>${E.length > 1 ? `<select data-key="swap" data-swap>${E.map((id) => { const own = id === c.id, q = own ? 0 : price(c, 'part', 'swap', id, b); return `<option value="${id}"${id === now ? ' selected' : ''}>${esc(engineName(id))}, ${Math.round(derive({ ...SPECS[id], R: 0.35, wb: 2.7, W: 1.9 }).hp)} hp, ${UNITS[id].kg} kg${own ? ' (factory)' : q ? `, ${money(q)}` : ', owned'}</option>`; }).join('')}</select>` : `<p>${esc(engineName(c.id))}</p>`}<p>${E.length > 1 ? `${E.length - 1} other engines fit this car. A swap changes weight, balance and the final drive.` : fits(c, 'kestrel') || 'No other engine fits here.'}</p></div>`; continue; }
-    const O = optionsOf(k, c, p), now = p[k] || 0, block = (i) => (i ? why(k, i, c, b) : ''), all = O.slice(1).every((_, i) => block(i + 1)); h += `<div class="part"><h3>${P.name}</h3>${options('part', k, O.map((o, i) => [i, o.n]), now, block)}<p data-n="${k}">${S.note[k] || (all ? block(1) : O[now].t || '')}</p></div>`; }
+    const O = optionsOf(k, c, p), now = p[k] || 0, block = (i) => (i ? why(k, i, c, b) : ''), all = O.slice(1).every((_, i) => block(i + 1)); h += `<div class="part"><h3>${P.name}</h3>${options('part', k, O.map((o, i) => [i, o.n]), now, block)}<p data-n="${k}">${S.note[k] || (all ? block(1) : (k === 'air' && now && L.boost && L.boost.held ? `${L.boost.held}, so it runs ${setting(L, b, 'boost').toFixed(2)} bar for now.` : O[now].t) || '')}</p></div>`; }
   const keys = Object.keys(L).filter((k) => L[k].tab === tab), on = keys.filter((k) => L[k].on), off = keys.filter((k) => !L[k].on), by = {}; for (const k of off) (by[L[k].need] = by[L[k].need] || []).push(L[k].name.toLowerCase());
   h += `<div class="part"><h3>Adjust</h3>${on.map((k) => slider(k, L[k], b)).join('')}${Object.entries(by).map(([n, l]) => `<p>${esc(n)} unlocks ${l.length > 4 ? `${l.slice(0, 2).join(', ')} and ${l.length - 2} more` : l.join(', ')}.</p>`).join('')}${on.length ? '<div class="row"><button data-act="std" data-key="std">Standard settings</button></div>' : ''}</div>`;
   if (tab === 'drive') h += '<table id="gears"></table>'; return h;
@@ -129,7 +129,7 @@ const ACT = {
 function world(v) { game.draft = null; S.pend = null; S.before = null; store.sandbox = v; save(); look(); }
 export function shopSetup() {
   const root = $('.view[data-panel=cars]'), all = $('#menu');
-  all.addEventListener('click', (e) => { if (game.viewK !== 'cars') return; const t = e.target.closest('button'); if (!t || !(root.contains(t) || $('#sheet').contains(t))) return; const d = t.dataset;
+  all.addEventListener('click', (e) => { if (game.viewK !== 'cars') return; const t = e.target.closest('button'); if (!t || !(root.contains(t) || $('#deal').contains(t))) return; const d = t.dataset;
     if (d.tab) openTab(d.tab); else if (d.act) ACT[d.act](); else if (d.cls) pickCar(ORDER.find((i) => CARS[i].cls === d.cls)); else if (d.car) pickCar(+d.car); else if (d.load) { const c = car(), b = copy(savedOf(c)[+d.load].build); put(b, null, 'Build loaded'); look(); } else if (d.drop) { dropBuild(car(), +d.drop); paintShop(); }
     else if (d.kind) { aim(d.k); if (t.classList.contains('no')) { S.note[d.k] = why(d.k, +d.i, car(), cur()); const n = $(`[data-n="${d.k}"]`); if (n) n.textContent = S.note[d.k]; } else choose(d.kind, d.k, d.k === 'rim' ? d.i || undefined : +d.i); } });
   root.addEventListener('input', (e) => { const t = e.target, d = t.dataset; if (d.t) { const v = +t.value, o = $(`[data-v="${d.t}"]`), l = limits(car(), cur())[d.t]; o.textContent = `${v.toFixed(+o.dataset.d)} ${l.unit}`; tune(d.t, v); } else if (d.any || 'num' in d) { const b = copy(cur()); b.look[d.any || 'num'] = d.any ? parseInt(t.value.slice(1), 16) : clamp(Math.round(+t.value || 0), 0, 99); if (game.draft) game.draft = b; else keep(car(), b); clearTimeout(soon); soon = setTimeout(setCar, 60); } });

@@ -68,6 +68,9 @@ export const game = {
   hist: [],
   adapt: 0,
   drag: 0,
+  zoom: 1, // garage camera, 1 = the usual distance
+  aim: null, // where the garage camera wants to look from: { a angle, z distance, y height }
+  rev: null, // the engine as it runs on the dyno, for the sound
   dragX: null,
   hudT: 0,
 };

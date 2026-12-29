@@ -5,16 +5,25 @@ export class Sound {
     if (this.c) { this.c.resume(); return; }
     const c = (this.c = new (window.AudioContext || window.webkitAudioContext)()), g = (this.g = c.createGain()); g.gain.value = 0.5; g.connect(c.destination);
     this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.eng = c.createGain(); this.eng.gain.value = 0; this.lp.connect(this.eng); this.eng.connect(g);
-    this.osc = [['sawtooth', 0.5, 0.4], ['square', 0.25, 0.22], ['sawtooth', 1.01, 0.2], ['triangle', 2, 0.15]].map(([t, m, v]) => { const o = c.createOscillator(), k = c.createGain(); o.type = t; k.gain.value = v; o.connect(k); k.connect(this.lp); o.start(); return [o, m]; });
+    this.osc = [['sawtooth', 0.5, 0.4], ['square', 0.25, 0.22], ['sawtooth', 1.01, 0.2], ['triangle', 2, 0.15]].map(([t, m, v]) => { const o = c.createOscillator(), k = c.createGain(); o.type = t; k.gain.value = v; o.connect(k); k.connect(this.lp); o.start(); return [o, m, k]; });
     const b = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const noise = (type, f, q) => { const s = c.createBufferSource(), fl = c.createBiquadFilter(), k = c.createGain(); s.buffer = b; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; k.gain.value = 0; s.connect(fl); fl.connect(k); k.connect(g); s.start(); return [k, fl]; };
+    this.air = ['sine', 'triangle'].map((t) => { const o = c.createOscillator(), k = c.createGain(); o.type = t; k.gain.value = 0; o.connect(k); k.connect(g); o.start(); return [o, k]; }); if (this.mix) this.tuneOsc();
     this.wind = noise('lowpass', 500, 0.3); this.tyre = noise('bandpass', 900, 0.8);
   }
-  voice(s) { this.spec = s; }
+  // Each engine is tuned from what it is: the firing rate follows its cylinders and real rpm, the mix its layout, and the exhaust, blower and turbo add their own part.
+  voice(s) {
+    const u = s.unit || { cyl: 8, lay: 'v' }, T = s.torque, red = T[T.length - 1][0], n = u.cyl; this.red = red; this.fire = n / 120; this.loud = 1 + (s.loud || 0) * 0.28; this.open = 1 + (s.loud || 0) * 0.45; this.blown = s.blown ? 1 : 0; this.puff = s.puff ? 1 : 0; this.wake = 0;
+    const flat8 = n === 8 && red >= 8000, M = n >= 12 ? [[1, 0.36], [0.5, 0.14], [1.5, 0.2], [2, 0.18]] : n === 10 ? [[1, 0.36], [0.5, 0.24], [0.2, 0.1], [2, 0.14]] : flat8 ? [[1, 0.4], [0.5, 0.18], [1.5, 0.12], [2, 0.2]] : n === 8 ? [[0.5, 0.42], [0.25, 0.26], [0.75, 0.2], [1, 0.18]] : n === 5 ? [[1, 0.32], [0.4, 0.28], [0.6, 0.2], [2, 0.14]] : u.lay === 'flat' ? [[1, 0.34], [0.5, 0.28], [0.75, 0.16], [2, 0.16]] : n === 4 ? [[1, 0.44], [0.5, 0.2], [1.02, 0.14], [2, 0.12]] : [[1, 0.36], [0.5, 0.26], [1.5, 0.14], [2, 0.16]];
+    this.mix = M; if (this.c) this.tuneOsc();
+  }
+  tuneOsc() { const t = this.c.currentTime; this.osc.forEach((o, i) => { o[1] = this.mix[i][0]; o[2].gain.setTargetAtTime(this.mix[i][1], t, 0.05); }); }
   update(v, thr, on) {
-    if (!this.c) return; const t = this.c.currentTime, f = 45 + v.rpm * 190;
-    for (const [o, m] of this.osc) o.frequency.setTargetAtTime(f * m * 1.5, t, 0.03);
-    this.lp.frequency.setTargetAtTime(260 + v.rpm * 1500 + thr * 900, t, 0.05); this.eng.gain.setTargetAtTime(on ? 0.1 + thr * 0.13 : 0, t, 0.06);
+    if (!this.c) return; const t = this.c.currentTime, f = Math.max(28, v.rpm * (this.red || 7000) * (this.fire || 1 / 15)) * 0.72;
+    for (const [o, m] of this.osc) o.frequency.setTargetAtTime(f * m, t, 0.03);
+    this.lp.frequency.setTargetAtTime((260 + v.rpm * 1500 + thr * 900) * (this.open || 1), t, 0.05); this.eng.gain.setTargetAtTime(on ? (0.1 + thr * 0.13) * (this.loud || 1) : 0, t, 0.06);
+    const b = this.puff ? clampS(v.boost || 0) : 0; this.air[0][0].frequency.setTargetAtTime(2400 + b * 4200, t, 0.08); this.air[0][1].gain.setTargetAtTime(on ? b * thr * 0.012 : 0, t, 0.08); this.air[1][0].frequency.setTargetAtTime(300 + v.rpm * 2300, t, 0.05); this.air[1][1].gain.setTargetAtTime(on && this.blown ? (0.006 + thr * 0.02) * v.rpm : 0, t, 0.06);
+    if (on && this.wake > 0.55 && thr < 0.2) { this.burst('highpass', 3800, 1500, 0.3, 0.09 * this.wake); this.wake = 0; } else if (thr > 0.5) this.wake = b; else if (thr < 0.2) this.wake = 0; // the blow-off valve when the throttle closes under boost
     this.wind[0].gain.setTargetAtTime(on ? Math.min(0.3, v.speed * v.speed * 0.00006) : 0.01, t, 0.1); this.wind[1].frequency.setTargetAtTime(300 + v.speed * 14, t, 0.1);
     this.tyre[0].gain.setTargetAtTime(on && !v.air ? Math.min(0.3, v.slip * 0.5 + (v.surf === 0 ? clampS(v.wspin - 0.25) * 0.3 + (v.lock || 0) * 0.16 : 0) + (v.surf === 1 ? v.speed * 0.003 : 0)) : 0, t, 0.05); this.tyre[1].frequency.setTargetAtTime(v.surf === 0 ? 1100 : v.surf === 1 ? 420 : 2300, t, 0.05);
   }

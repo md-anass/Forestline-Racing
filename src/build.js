@@ -3,6 +3,7 @@
 //   sand    the open workshop, where everything is free; kept apart so it never mixes with the career
 import { game, save, store } from './state.js';
 import { CARS, COLORS } from './cars.js';
+import { UNITS } from './specs.js';
 import { built, priceOf, lookPrice, tidy } from './parts.js';
 
 export const FREE = CARS.slice(0, 12).map((c) => c.id); // the cars the game has always had stay open to everyone
@@ -30,11 +31,11 @@ export function specOf(c, b = buildOf(c)) { const k = c.id + JSON.stringify(b); 
 export const mine = () => specOf(CARS[game.carI], game.draft || undefined); // the player's car as it stands now, including a part that is only being tried on
 export function keep(c, b) { const q = copy(b); tidy(c, q); const plain = !Object.keys(q.parts).length && !Object.keys(q.tune).length && !Object.keys(q.look).length; if (plain) delete slot().builds[c.id]; else slot().builds[c.id] = q; save(); }
 // A part is paid for once per car. Taking it off keeps it on the shelf, putting it back is free.
-const tag = (kind, k, i) => `${kind}.${k}.${i}`, shelf = (c) => slot().parts[c.id] || (slot().parts[c.id] = {});
-export const hasPart = (c, kind, k, i) => !i || !!store.sandbox || !!shelf(c)[tag(kind, k, i)] || cost(c, kind, k, i) === 0;
+const tag = (kind, k, i, c, b) => `${kind}.${k}.${i}${k === 'air' ? '.' + UNITS[(b || buildOf(c)).parts.engine || c.id].asp : ''}`, shelf = (c) => slot().parts[c.id] || (slot().parts[c.id] = {});
+export const hasPart = (c, kind, k, i, b) => !i || !!store.sandbox || !!shelf(c)[tag(kind, k, i, c, b)] || cost(c, kind, k, i, b) === 0;
 const cost = (c, kind, k, i, b) => (kind === 'look' ? lookPrice(k, i) : priceOf(k, i, c, (b || buildOf(c)).parts));
-export const price = (c, kind, k, i, b) => (hasPart(c, kind, k, i) ? 0 : cost(c, kind, k, i, b));
-export function pay(c, kind, k, i, b) { const p = price(c, kind, k, i, b); if (credits() < p) return false; if (p) { slot().credits -= p; shelf(c)[tag(kind, k, i)] = 1; save(); } return true; }
+export const price = (c, kind, k, i, b) => (hasPart(c, kind, k, i, b) ? 0 : cost(c, kind, k, i, b));
+export function pay(c, kind, k, i, b) { const p = price(c, kind, k, i, b); if (credits() < p) return false; if (p) { slot().credits -= p; shelf(c)[tag(kind, k, i, c, b)] = 1; save(); } return true; }
 // Named builds: up to six for each car
 export const savedOf = (c) => slot().saved[c.id] || [];
 export function saveBuild(c, name) { const L = slot().saved[c.id] || (slot().saved[c.id] = []); L.push({ name: String(name).slice(0, 24), build: copy(buildOf(c)) }); if (L.length > 6) L.shift(); save(); }

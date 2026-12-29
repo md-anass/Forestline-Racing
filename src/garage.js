@@ -59,6 +59,8 @@ export class Garage {
     let i = -1; for (const d of [1, -1, 2, -2]) { const k = at + d; if (i < 0 && k >= 0 && k < this.order.length && !this.cars[k]) i = k; }
     if (i >= 0) { const c = this.make(this.order[i]); c.root.position.set(this.bayX(i), 0, GZ); c.root.rotation.y = 0.5; c.root.visible = this.G.visible; this.scene.add(c.root); this.cars[i] = c; } return i >= 0;
   }
+  // while a car is being worked on the others leave the room: the camera can go all the way round it, and there is less to draw
+  alone(v) { for (const k in this.cars) this.cars[k].root.visible = this.G.visible && !v; }
   clear() { for (const k in this.cars) this.cars[k].dispose(); this.cars = {}; }
   show(v) { this.G.visible = v; if (!v) this.clear(); }
 }

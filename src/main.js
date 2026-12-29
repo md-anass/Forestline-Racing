@@ -33,7 +33,8 @@ import { Garage } from './garage.js';
 import { buildUI, setFx, showCar, view } from './menu.js';
 import { parkInside, raceUpdate, startEvent, toMenu } from './race.js';
 import { attachKit } from './kits.js';
-import { mine, openBuilds, specOf } from './build.js';
+import { mine, openBuilds, owned, specOf } from './build.js';
+import { dynoStep, shopTab } from './shop.js';
 import { BEAM } from './parts.js';
 import { input } from './input.js';
 import { blobs, dynAt, effects, ripples } from './effects.js';
@@ -67,7 +68,7 @@ export async function init() {
   openBuilds(); await step('Opening the garage', 0.86); game.garage = new Garage(game.R, game.scene, game.T, ORDER, (i) => { const s = specOf(CARS[i]); return makeCar(s, s.paint, { fancy: game.q.fancy }); });
   game.carI = clamp(store.car | 0, 0, CARS.length - 1); game.time = TIMES[store.time] ? store.time : 'dawn';
   game.player = new Vehicle(CARS[game.carI], game.world); aids(); G.map = drawMap();
-  setCar(); setTime(game.time); buildUI(); if (game.qk === 'low') { setFx('blur', 0); $('[data-fx=blur]').checked = false; } resize(); addEventListener('resize', resize); toMenu();
+  if (!owned(CARS[game.carI])) game.carI = 0; setCar(); setTime(game.time); buildUI(); if (game.qk === 'low') { setFx('blur', 0); $('[data-fx=blur]').checked = false; } resize(); addEventListener('resize', resize); toMenu();
   await step('Warming up shaders', 0.95); frame(performance.now(), true);
   $('#load').classList.add('gone'); game.last = performance.now(); requestAnimationFrame(loop);
 }
@@ -122,7 +123,7 @@ export function frame(now, warm) {
   if (G.norender) return;
   const p = game.player, menu = game.state === 'menu';
   poseV(game.car, p); if (menu) game.car.wheels[0].rotation.y = game.car.wheels[1].rotation.y = 0.35; const open = game.world === game.openWorld; if (open) G.city.update(game.clock);
-  if (dt && !game.world.garage && !game.world.track) ripples(dt); if (game.world.garage) game.garage.fill(game.carI); else if (game.world.track) { G.brk.update(dt, p.x, p.z); } else if (game.world.arena) { game.demo.draw(dt); game.demo.hud(dt, game.cam, $); } else { G.props.update(game.clock); G.brk.update(dt, p.x, p.z); G.solids.update(); G.floes.update(p, game.clock, dt, G.rip); }
+  if (dt && !game.world.garage && !game.world.track) ripples(dt); if (game.world.garage) { game.garage.fill(game.carI); game.garage.alone(shopTab() !== 'cars'); dynoStep(real); } else if (game.world.track) { G.brk.update(dt, p.x, p.z); } else if (game.world.arena) { game.demo.draw(dt); game.demo.hud(dt, game.cam, $); } else { G.props.update(game.clock); G.brk.update(dt, p.x, p.z); G.solids.update(); G.floes.update(p, game.clock, dt, G.rip); }
   game.car.M.tail.emissiveIntensity = ctl.brake || ctl.hand ? 5 : 1.2; game.car.M.head.emissiveIntensity = G.lamp ? 9 : 2.2;
   G.debris.update(dt, game.world); G.chips.update(dt, game.world); camera(dt || 0.0001, menu); game.spray.update(dt);
   const fx2 = Math.sin(p.yaw), fz = Math.cos(p.yaw); /* the light sits higher than the lamps do: at bumper height the road would be lit so flat that it stays black */ game.spot.position.set(p.x + fx2 * 0.4, p.y + 3.4, p.z + fz * 0.4); game.spot.target.position.set(p.x + fx2 * 22, p.y - 0.4 + Math.sin(p.pitch) * 21, p.z + fz * 22); game.spot.intensity = G.lamp * 46;
@@ -137,7 +138,7 @@ export function frame(now, warm) {
   if (open) G.cull.update(game.cam); if (game.world.track) G.track.update(game.cam, game.clock, game.post.h || 500); G.glow.update(game.cam, G.lamp, dt, game.world.garage); const full = [game.car, ...game.rivals.map((r) => r.car)].filter((c) => !c.isFar), light = (on) => full.forEach((c) => c.far(on)); /* the light model is plenty for a mirror image */ if (!game.world.track) { light(true); game.lakes.render(game.cam, [G.glow.o, G.glow.w, game.snow.o, game.spray.o, game.tracks.o, G.blob]); light(false); } game.R.setRenderTarget(game.post.main); game.R.clear(); game.lakes.watch = open; game.R.render(game.scene, game.cam); game.lakes.watch = false;
   if (game.camMode !== 2 || menu) { if (dynAt.distanceToSquared(game.car.root.position) > 900) G.dyn.full = true; dynAt.copy(game.car.root.position); light(true); G.dyn.update(p.x, p.y + 0.8, p.z, [game.car.root, ...game.rivals.filter((r) => Math.hypot(r.x - p.x, r.z - p.z) > 45).map((r) => r.car.root), ...(G.track && game.world.track ? G.track.small : []), G.glow.o, G.glow.w, game.snow.o, game.spray.o, game.tracks.o, G.blob], [...game.forest.meshes.flat()]); light(false); }
   const lp = tmp2.set(p.x + fx2 * 1.9, p.y + 0.7, p.z + fz * 1.9), ld = tmp.set(p.x + fx2 * 30, p.y + 0.2 + Math.sin(p.pitch) * 28, p.z + fz * 30).sub(lp).normalize(); game.post.render(game.cam, game.sun, G.look || TIMES[game.time], { sunD: G.sunD, time: game.clock, dt: real, lp, ld, lampI: G.lamp * 0.5, speed: menu ? 0 : clamp(p.speed / 90) });
-  sound.update(p, ctl.throttle, game.state === 'drive' || game.state === 'count'); if (!menu) hud(dt);
+  sound.update(game.rev || p, game.rev ? game.rev.thr : ctl.throttle, game.state === 'drive' || game.state === 'count' || !!game.rev); if (!menu) hud(dt);
   if (!warm) { game.hist.push(real); if (game.hist.length > 40 || (game.histT > 3 && game.hist.length > 8)) { const m = game.hist.slice().sort((x, y) => x - y)[game.hist.length >> 1]; game.fps = 1 / m; game.hist = []; game.histT = 0; if (document.visibilityState === 'visible' && !G.lock && game.qk !== 'low' && !G.told && (game.slow = m > 1 / 15 ? game.slow + 1 : 0) >= 3) { G.told = true; $('#slow').hidden = false; } $('#fps').textContent = `${Math.round(game.fps)} fps`; if (document.visibilityState === 'visible' && !G.lock) { /* a slow moment while a place loads must not leave the picture soft for good */ game.adapt = m > 1 / 25 ? Math.min(0, game.adapt) - 1 : m < 1 / 31 ? Math.max(0, game.adapt) + 1 : 0; const least = game.qk === 'low' ? 0.86 : 0.76; if (game.adapt <= -3 && game.dyn > least) { scaleTo(Math.max(least, game.dyn - 0.12)); game.adapt = 0; } else if (game.adapt >= 4 && game.dyn < 1) { scaleTo(Math.min(1, game.dyn + 0.07)); game.adapt = 0; } } } }
 }
 window.modeState = () => ({ mode: game.mode, cops: game.cops.map((c) => [c.v.x | 0, c.v.z | 0, +c.v.speed.toFixed(1)]), ghost: game.ghost && { n: game.ghost.n, play: !!game.ghost.play } });
