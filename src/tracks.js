@@ -86,7 +86,7 @@ export class TrackWorld {
     const y = this.ref ? this.ref() : this.y0, L = this.cells.get(Math.floor(x / 24) * 4096 + Math.floor(z / 24)); let bs = 1e9, bd = 99, bh = 0; if (L) { const a = this.a, H = this.h, n = this.n;
       for (let k = 0; k < L.length; k++) { const i = L[k], j = i + 1 < n ? i + 1 : 0, dx = a[j * 2] - a[i * 2], dz = a[j * 2 + 1] - a[i * 2 + 1], ex = x - a[i * 2], ez = z - a[i * 2 + 1]; let t = (ex * dx + ez * dz) / (dx * dx + dz * dz); t = t < 0 ? 0 : t > 1 ? 1 : t; const gx = ex - dx * t, gz = ez - dz * t, d = Math.sqrt(gx * gx + gz * gz); if (d > 11) continue; const h = H[i] + (H[j] - H[i]) * t, off = Math.abs(h - y) - 4.5, s = d + (off > 0 ? off * 20 : 0); if (s < bs) { bs = s; bd = d; bh = h; } } }
     if (bd < RW) { out.h = bh; out.surf = 0; out.rd = bd; return out; }
-    const h = this.raw(x, z), w = this.T.water; out.h = bd < 11 && h > bh - 3 ? lerp(bh, h, smooth(RW, 11, bd)) : w !== null && h < w ? w - 0.6 : h; out.surf = 1; out.rd = bd; return out;
+    const h = this.raw(x, z), w = this.T.water; out.h = bd < 11 && h > bh - 3 ? lerp(bh, h, smooth(RW, 11, bd)) : w !== null && h < w ? w - 0.6 : h; out.surf = 4; out.rd = bd; return out;
   }
   // Barriers on both sides, all the way round
   walls() {
