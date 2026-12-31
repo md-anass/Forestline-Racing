@@ -60,23 +60,23 @@ Each side of the car adds up the energy it has taken.
 - Race tracks have a surface of their own for sand, ash and grass: 86% of the grip of asphalt, with longer slides and dust in the right colour.
 
 ## 6 and 7. Donuts, left and right
-Roll at 10 km/h or more, then hold W, A (or D) and Space together. Once the car is turning, full power beats the handbrake, so Space may stay down or be let go. Left and right came out the same for every car on every surface.
+Roll at about 15 to 30 km/h, then hold W, A (or D) and Space together. Once the car is turning, full power beats the handbrake, so Space may stay down or be let go. The left and right circles differ by at most 0.2 m, for every car on every surface.
 
 | Drive | Radius on asphalt | Speed | Slip angle |
 | --- | --- | --- | --- |
-| Rear | 3.1 to 5.5 m | 15 to 25 km/h | 35 to 52° |
+| Rear | 4.3 to 5.5 m | 19 to 25 km/h | 41 to 52° |
 | All four | 5.9 to 6.7 m | 26 to 28 km/h | 51 to 54° |
-| Front (Meridian S, handbrake held) | 9.8 m | 23 km/h | 20° |
+| Front (Meridian S, handbrake held) | 9.7 m | 23 km/h | 20° |
 
-Cars complete 1.6 to 1.9 laps in 9 seconds. They stop the donut within 1.4 to 2.2 seconds and 5 to 10 m after throttle off and counter-steering. Less steering makes the circle wider.
+Rear- and all-wheel-drive cars complete 1.5 to 1.9 laps in 9 seconds, the front-drive car 1. They stop the donut within 1.4 to 2.3 seconds and 5 to 10 m after throttle off and counter-steering. Less steering makes the circle wider.
 
 | Surface | Rear drive, radius | All-wheel drive, radius |
 | --- | --- | --- |
 | Dirt | 1.7 to 5.6 m | 6.1 to 7.3 m |
-| Snow | 2 to 5.6 m | 6.3 to 7.4 m |
-| Ice | 2.6 to 6.9 m | 6 to 9.8 m |
+| Snow | 1.9 to 5.7 m | 6.3 to 7.4 m |
+| Ice | 5 to 8.5 m | 7.5 to 11.6 m |
 
-A handbrake turn from 55 km/h swings the car about 92° on asphalt, 83° on dirt, 78° on snow and 58° on ice in 1.6 seconds.
+A handbrake turn from 55 km/h swings the car 87 to 96° on asphalt, 81 to 88° on dirt, 75 to 81° on snow and 41 to 69° on ice in 1.6 seconds.
 
 ## 8. Drivetrains
 - **Rear drive** starts a donut most easily and turns tightest. Power alone moves the tail out.
@@ -104,7 +104,7 @@ Frames per second at the same three standing places, measured one after the othe
 | `npm run test:drift` (new): all 25 cars on asphalt, dirt, snow and ice | 706 of 706 |
 | `test:collisions`, `test:handling`, `test:dynamics`, `test:driving`, `test:cars`, `test:tracks`, `test:ai` | all passed |
 | `test:parts`, `test:bodies` | 434 and 1285, all passed |
-| Browser: all 25 cars slide, take damage on four sides and repair | 25 of 25, no errors |
+| Browser: all 25 cars slide, take damage on four sides and repair (run before the last change to the handbrake) | 25 of 25, no errors |
 | Browser: key combinations | 13 combinations with real key events: W+A, W+D, W+Space, W+S, S+A, S+D, Space+A, all three together, reverse with steering. Left and right mirror each other and no command sticks after the keys are released |
 
 ## Drift display
@@ -115,6 +115,7 @@ Angle, direction, speed, time, full rounds, points and multiplier (up to 5) appe
 - At most six fallen trees of each kind lie around at once; after that, further trees of that kind stand firm.
 - Dents are pushed into the outer shape. There is no real inner structure, and damage does not change how the car drives or its engine.
 - The front-drive car cannot hold a donut on power alone.
+- On dirt and snow some heavy rear-drive cars (Dominion 70, Ravager 6.2, Halden V8, Regent V8) turn almost on the spot, at 8 to 16 km/h, more a slow spin than a wide slide.
 - Trees behind the barriers of the race tracks cannot be reached.
 - In the city the game is about 5% slower than Phase 2.8 on Low.
 - Not tested on Android or with a gamepad.
