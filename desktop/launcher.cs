@@ -11,7 +11,7 @@ static class Launcher {
         if (!File.Exists(exe)) { Application.EnableVisualStyles(); Unpack(root, dir); }
         var p = Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = dir, UseShellExecute = false }); if (p.WaitForExit(5000) && p.ExitCode != 0) throw new Exception("The game closed right after its start (code " + p.ExitCode.ToString("X") + ").");
         // older versions are not needed any more; saved games are kept elsewhere
-        foreach (var d in Directory.GetDirectories(root)) if (d != dir && Path.GetFileName(d).StartsWith("v")) try { Directory.Delete(d, true); } catch { }
+        foreach (var d in Directory.GetDirectories(root)) if (d != dir && Path.GetFileName(d).StartsWith("v")) try { string old = Path.Combine(root, "v-old-" + Guid.NewGuid().ToString("N").Substring(0, 8)); Directory.Move(d, old); /* fails while that version is still open: then it stays whole */ Directory.Delete(old, true); } catch { }
       } catch (Exception e) { MessageBox.Show("Frostline could not start.\n\n" + e.Message, "Frostline", MessageBoxButtons.OK, MessageBoxIcon.Error); }
     }
   }
