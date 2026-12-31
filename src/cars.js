@@ -8,6 +8,7 @@ import { lampArt, numAt, panels } from './carart.js';
 import { SPECS } from './specs.js';
 import { derive } from './physics.js';
 import { crush } from './contact.js';
+import { after, clean, flutter, levelOf, release as letGo } from './damage.js';
 import { BEAM } from './parts.js';
 
 // deck: [z, height] along the centre of the bonnet and boot. cabin: windscreen base, roof front, roof rear, rear glass base.
@@ -118,17 +119,29 @@ function engine() {
   add(new THREE.BoxGeometry(0.62, 0.2, 0.56).translate(0, -0.12, 0), 0.05, 0.05, 0.055); for (const s of [-1, 1]) { add(new THREE.BoxGeometry(0.17, 0.09, 0.5).rotateZ(s * -0.35).translate(s * 0.19, 0, 0), 0.33, 0.03, 0.02); for (let i = 0; i < 7; i++) add(new THREE.BoxGeometry(0.15, 0.02, 0.022).rotateZ(s * -0.35).translate(s * 0.2, 0.05, -0.2 + i * 0.066), 0.5, 0.5, 0.52); add(new THREE.CylinderGeometry(0.09, 0.11, 0.12, 16).translate(s * 0.56, -0.05, -0.16), 0.22, 0.22, 0.23); add(new THREE.TorusGeometry(0.17, 0.026, 8, 18, 2.2).rotateY(s * 0.9).translate(s * 0.2, -0.06, 0.3), 0.02, 0.02, 0.02); }
   add(new THREE.BoxGeometry(0.98, 0.2, 0.06).translate(0, -0.09, 0.5), 0.16, 0.17, 0.18); add(new THREE.BoxGeometry(0.2, 0.15, 0.26).translate(-0.5, -0.08, 0.22), 0.03, 0.03, 0.035); add(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 12).rotateX(Math.PI / 2).translate(0, 0.04, 0.02), 0.6, 0.6, 0.62); return (bay = mergeGeometries(P));
 }
-function smash(self, zone) {
-  if (self.isFar) self.far(false); const c = self.spec, at = regions(c), lost = LOST[zone].filter((r) => !self.gone.has(r)), bag = {}; for (const k in LOOSE) if (!self.gone.has(k)) tear(self, k); lost.forEach((r) => { self.gone.add(r); bag[r] = []; });
+// Cuts whole panels out of the body and returns them; an inner skin stays behind. all: every window goes as well
+function cut(self, names, all) {
+  if (self.isFar) self.far(false); const at = regions(self.spec), bag = {}; names.forEach((r) => { self.gone.add(r); bag[r] = []; });
   for (const m of self.panels) {
     if (!m.userData.own) { m.geometry = m.geometry.clone(); m.userData.own = true; } const A = m.geometry.attributes, p = A.position.array, S = m.userData.src.attributes.position.array, N = m.userData.src.attributes.normal.array, D = A.dmg.array, glass = m.userData.p === 'glass', list = {}, count = p.length / 9;
-    for (let t = 0; t < count; t++) { const i = t * 9; if (!p[i] && !p[i + 1] && !p[i + 3]) continue; if (glass) { p.fill(0, i, i + 9); continue; } const r = at((S[i] + S[i + 3] + S[i + 6]) / 3, (S[i + 1] + S[i + 4] + S[i + 7]) / 3, (S[i + 2] + S[i + 5] + S[i + 8]) / 3, N[i], N[i + 1]); if (r && bag[r]) (list[r] || (list[r] = [])).push(t); }
+    for (let t = 0; t < count; t++) { const i = t * 9; if (!p[i] && !p[i + 1] && !p[i + 3]) continue; if (glass) { if (all) p.fill(0, i, i + 9); continue; } const r = at((S[i] + S[i + 3] + S[i + 6]) / 3, (S[i + 1] + S[i + 4] + S[i + 7]) / 3, (S[i + 2] + S[i + 5] + S[i + 8]) / 3, N[i], N[i + 1]); if (r && bag[r]) (list[r] || (list[r] = [])).push(t); }
     for (const r in list) { const L = list[r], g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv', 'dmg']) { const a = A[k], s = a.itemSize * 3, o = new Float32Array(L.length * s); L.forEach((t, i) => o.set(a.array.subarray(t * s, t * s + s), i * s)); g.setAttribute(k, new THREE.BufferAttribute(o, a.itemSize)); } if (L.length > 12) bag[r].push([g, m.material]);
       const skin = m.userData.p === 'paint' || m.userData.p === 'accent' || m.userData.p === 'carbon', drop = r === 'bonnet' || r === 'boot'; for (const t of L) for (let k = 0; k < 3; k++) { const i = t * 9 + k * 3; if (!skin) p[i] = p[i + 1] = p[i + 2] = 0; else { D[t * 3 + k] = 2; if (drop) p[i + 1] -= 0.24; else for (let q = 0; q < 3; q++) p[i + q] -= N[i + q] * 0.08; } } }
     A.position.needsUpdate = A.dmg.needsUpdate = true;
   }
+  return bag;
+}
+function guts(self) { if (self.guts) return; const c = self.spec; const z = (c.cabin[0] + c.L / 2) / 2 - 0.1, D = c.deck, y = D ? D.reduce((a, d) => (Math.abs(d[0] - z) < Math.abs(a[0] - z) ? d : a))[1] : 0.72; self.guts = new THREE.Mesh(engine(), self.M.kit); self.guts.position.set(0, y - 0.1, z); self.guts.renderOrder = -2; self.body.add(self.guts); }
+// One window bursts: front, rear, left or right
+function shatter(self, side) {
+  if (self.gone.has('glass ' + side)) return; self.gone.add('glass ' + side); let n = 0, X = 0, Y = 0, Z = 0; for (const m of self.panels) { if (m.userData.p !== 'glass') continue; if (!m.userData.own) { m.geometry = m.geometry.clone(); m.userData.own = true; } const p = m.geometry.attributes.position, A = p.array, N = m.userData.src.attributes.normal.array, S = m.userData.src.attributes.position.array;
+    for (let i = 0; i < A.length; i += 9) { const nx = N[i], ny = N[i + 1], nz = N[i + 2]; if (ny > 0.93 || (Math.abs(nx) > 0.55 ? (nx > 0 ? 'left' : 'right') : nz > 0 ? 'front' : 'rear') !== side) continue; n++; X += S[i]; Y += S[i + 1]; Z += S[i + 2]; A.fill(0, i, i + 9); } p.needsUpdate = true; }
+  if (n) self.events.push({ glass: side === 'front' || side === 'rear' ? 46 : 30, x: X / n, y: Y / n, z: Z / n, wide: side === 'front' || side === 'rear' ? 3.4 : 1.6 });
+}
+function smash(self, zone) {
+  if (self.isFar) self.far(false); for (const k in self.flaps) letGo(self, k); const c = self.spec, lost = LOST[zone].filter((r) => !self.gone.has(r)); for (const k in LOOSE) if (!self.gone.has(k)) tear(self, k); const bag = cut(self, lost, true); for (const s of ['front', 'rear', 'left', 'right']) self.gone.add('glass ' + s);
   for (const r in bag) if (bag[r].length) self.loose.push({ name: r, out: bag[r] });
-  if (bag.bonnet && !self.guts) { const z = (c.cabin[0] + c.L / 2) / 2 - 0.1, D = c.deck, y = D ? D.reduce((a, d) => (Math.abs(d[0] - z) < Math.abs(a[0] - z) ? d : a))[1] : 0.72; self.guts = new THREE.Mesh(engine(), self.M.kit); self.guts.position.set(0, y - 0.1, z); self.guts.renderOrder = -2; self.body.add(self.guts); }
+  if (bag.bonnet) guts(self);
   const w = WHEELS[zone].filter((i) => self.wheels[i].visible); if (zone !== 'left' && zone !== 'right' && w.length > 1 && Math.random() < 0.4) w.pop(); let sx = 0, sz = 0; for (const i of w) { const q = self.wheels[i], u = q.userData, m = u.spin.children[0], g = m.geometry.clone(); if (u.s < 0) g.rotateY(Math.PI); g.translate(q.position.x, q.position.y, q.position.z); q.visible = false; self.loose.push({ name: 'wheel', out: [[g, m.material]] }); sx += u.front ? 0.035 : -0.035; sz -= u.s * 0.035; } self.sag = { x: sx, z: sz, y: 0.05 * w.length }; self.dead['head1'] = self.dead['head-1'] = true;
 }
 const wob = (x, y, z) => { const s = Math.sin(x * 12.9 + y * 7.3 + z * 9.1) + Math.sin(x * 5.1 - y * 11.7 + z * 6.3 + 1.3) + Math.sin(z * 17.3 + x * 3.7 + 4.1); return s / 3; };
@@ -141,9 +154,12 @@ function tear(self, name) {
   if (out.length) self.loose.push({ name, out });
 }
 // Push the bodywork in around a contact point (car space). Each car gets its own mesh on its first hit.
+const API = { cut, guts, glass: shatter };
 function dent(self, px, py, pz, nx, nz, speed, tall) {
   const hit = crush(self.spec.mass, speed, nz, tall), depth = Math.min(0.5, hit.depth), R = tall === 2 ? clamp(0.34 + depth * 0.9, 0.34, 0.8) : clamp(0.42 + depth * 1.5, 0.42, 1.15); if (depth < 0.025) return 0; let sum = 0; if (self.isFar) self.far(false);
-  const zone = hit.zone === 'side' ? (nx < 0 ? 'left' : 'right') : hit.zone; self.zones[zone] += hit.E; self.worst = Math.max(self.worst, hit.E);
+  const zone = hit.zone === 'side' ? (nx < 0 ? 'left' : 'right') : hit.zone; self.zones[zone] += hit.E; self.worst = Math.max(self.worst, hit.E); { const r = (v) => Math.round(v * 100) / 100, M = self.marks; M.push([r(px), r(py), r(pz), r(nx), r(nz), r(speed), tall || 0]); if (M.length > 40) { let k = 0; M.forEach((q, i) => { if (q[5] < M[k][5]) k = i; }); M.splice(k, 1); } } // the forty hardest blows are remembered
+  self.squash = { k: zone === 'front' || zone === 'rear' ? 'z' : 'x', a: 0, v: -Math.min(1.6, depth * 4.5) };
+  after(self, hit.E, zone, px, pz, tall, API);
   for (const k in LOOSE) if (!self.gone.has(k) && hit.E > LOOSE[k][1] * (LOOSE[k][0] === 'side' && Math.abs(pz - 0.6) > 1.3 ? 4 : 1) && (LOOSE[k][0] === 'side' ? zone === (k === 'mirrorL' ? 'left' : 'right') : zone === LOOSE[k][0])) tear(self, k);
   for (const m of self.panels) {
     if (!m.userData.own) { m.geometry = m.geometry.clone(); m.userData.own = true; }
@@ -161,7 +177,7 @@ function dent(self, px, py, pz, nx, nz, speed, tall) {
     if (touched.size) P.needsUpdate = D.needsUpdate = N.needsUpdate = true;
   }
   for (const m of self.panels) if (m.userData.own && (m.userData.p === 'head' || m.userData.p === 'tail')) for (const side of [1, -1]) { // a lamp goes out once its glass is crushed
-    const P = m.geometry.attributes.position, D = m.geometry.attributes.dmg; let t = 0, n = 0; for (let i = 0; i < P.count; i += 3) if (m.userData.src.attributes.position.getX(i) * side > 0.3) { t += D.getX(i); n++; } if (n && t / n > 0.36) self.dead[m.userData.p + side] = true; }
+    const P = m.geometry.attributes.position, D = m.geometry.attributes.dmg; let t = 0, n = 0; for (let i = 0; i < P.count; i += 3) if (m.userData.src.attributes.position.getX(i) * side > 0.3) { t += D.getX(i); n++; } if (n && t / n > 0.36 && !self.dead[m.userData.p + side]) { self.dead[m.userData.p + side] = true; const c = self.spec, h = m.userData.p === 'head' ? 1 : -1; self.events.push({ glass: 9, x: side * c.W * 0.36, y: 0.62, z: h * (c.L / 2 - 0.15), wide: 0.6, red: h < 0 }); } }
   self.damage = Math.min(1, self.damage + hit.E / 9e5); return depth;
 }
 // `mask` writes alpha 0 so the motion blur can leave the player's car sharp.
@@ -276,10 +292,10 @@ export function makeCar(c, color, { player = false, fancy = true, hi = false } =
     sp.add(m); st.add(sp); if (hi) { const q = new THREE.Mesh(gw.caliper, M.caliper); if (s < 0) q.scale.x = -1; st.add(q); } st.position.set(s * (c.W / 2 - c.tw / 2 - 0.02), c.R, z); st.userData = { spin: sp, front: z > 0, base: c.R, s, z }; root.add(st); wheels.push(st);
   }
   root.traverse((o) => { if (o.isMesh) o.renderOrder = player ? -3 : -2; }); body.add(shade(c, held));
-  const self = { ride: c.ride || 0, uni, kitMesh: null, dead: {}, spec: c, root, body, wheels, M, panels: panelsM, damage: 0, worst: 0, zones: { front: 0, rear: 0, left: 0, right: 0 }, gone: new Set(), loose: [], vx: 0, vz: 0, dent(...a) { return dent(this, ...a); }, flip: 0, sag: null, guts: null, smash(z) { smash(this, z); },
+  const self = { ride: c.ride || 0, uni, kitMesh: null, dead: {}, flaps: {}, events: [], marks: [], get level() { return levelOf(this); }, flutter(v, dt) { return flutter(this, v, dt); }, replay(L) { for (const q of L) dent(this, ...q); for (const { out } of this.loose) for (const [g] of out) g.dispose(); this.loose.length = this.events.length = 0; }, spec: c, root, body, wheels, M, panels: panelsM, damage: 0, worst: 0, zones: { front: 0, rear: 0, left: 0, right: 0 }, gone: new Set(), loose: [], vx: 0, vz: 0, dent(...a) { return dent(this, ...a); }, flip: 0, sag: null, guts: null, smash(z) { smash(this, z); },
     // distant cars swap to a lighter mesh; dented panels keep their own
     far(on) { if (on === !!this.isFar) return; this.isFar = on; const l = take('L', gkOf(c), () => buildCar(c, 0), held); for (const m of panelsM) if (!m.userData.own) { if (l[m.userData.p]) m.geometry = on ? l[m.userData.p] : m.userData.src; } for (const w of wheels) w.userData.spin.children[0].geometry = on ? gw.far : gw.wheel; },
     // paint, finish, window tint, lettering and lamp colour change on the car as it stands
     dress(n) { const s = n.skin || PLAIN_SKIN, F = FIN[s.finish] || FIN[0], P = M.paint, was = P.clearcoat; self.spec = n; self.ride = n.ride || 0; if (n.paint !== undefined) P.color.set(n.paint); if (s.finish === 5) P.color.lerp(WHITE, 0.25); P.metalness = s.finish ? F[0] : metal * (fancy ? 1 : 0.7); P.roughness = fancy ? F[1] : F[1] * 0.5; if (fancy) { P.clearcoat = F[2]; P.clearcoatRoughness = F[3]; if ((was > 0) !== (F[2] > 0)) P.needsUpdate = true; } uni.uPearl.value = s.finish === 2 ? 0.8 : 0; uni.uInk.value.set(s.ink); uni.uTint.value.fromArray(TINTS[s.tint] || TINTS[0]); M.glass.color.setHex(s.tint === 3 ? 0x010101 : 0x050607); M.head.emissive.setHex((BEAM[s.beam] || BEAM[0])[1]); uni.uNum.value.set(...(s.livery === 3 ? numAt(n) : [0, 0])); const k = 'M' + sheet(n); if (!held.has(k)) uni.tPan.value = take('M', sheet(n), () => panels(n), held); },
-    repair() { this.dead = {}; this.flip = 0; this.sag = null; if (this.guts) { this.guts.removeFromParent(); this.guts = null; } for (const w of wheels) w.visible = true; body.position.y = this.ride; this.damage = this.worst = 0; this.loose.length = 0; this.gone.clear(); for (const k in this.zones) this.zones[k] = 0; for (const m of panelsM) if (m.userData.own) { m.geometry.dispose(); m.geometry = m.userData.src; m.userData.own = false; } }, dispose() { cars.delete(this); this.repair(); if (this.cabin) this.cabin.dispose(); for (const m in M) M[m].dispose(); root.removeFromParent(); release(held); } }; if (c.skin) self.dress(c); body.position.y = self.ride; cars.add(self); return self;
+    repair() { clean(this); this.squash = null; body.scale.set(1, 1, 1); this.dead = {}; this.flip = 0; this.sag = null; if (this.guts) { this.guts.removeFromParent(); this.guts = null; } for (const w of wheels) w.visible = true; body.position.y = this.ride; this.damage = this.worst = 0; this.loose.length = 0; this.gone.clear(); for (const k in this.zones) this.zones[k] = 0; for (const m of panelsM) if (m.userData.own) { m.geometry.dispose(); m.geometry = m.userData.src; m.userData.own = false; } }, dispose() { cars.delete(this); this.repair(); if (this.cabin) this.cabin.dispose(); for (const m in M) M[m].dispose(); root.removeFromParent(); release(held); } }; if (c.skin) self.dress(c); body.position.y = self.ride; cars.add(self); return self;
 }

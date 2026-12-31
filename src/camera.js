@@ -38,7 +38,7 @@ export function camera(dt, menu) {
   const back = !!keys.KeyB, w = game.world, sim = Math.max(0, Math.min(acc + dt, 0.12) - game.acc); acc = game.acc; game.shake *= Math.exp(-5 * dt); if (game.camMode !== rig.view) rig.go(game.camMode, p);
   const N = rig.step(dt, sim, p, game.car, w, opt, { snap: G.snapCam, back, cars: others() }), V = back ? N.V : VIEWS[rig.view], cam = game.cam; game.camYaw = rig.h; cam.up.set(0, 1, 0); cam.position.copy(N.p); cam.quaternion.copy(N.q); cam.near = N.n;
   // a fine tremble on rough ground, when the tyres spin or the brakes are hard on; all of it comes from the car's own forces. A rumble rather than random jumps from frame to frame.
-  const t = game.clock, far = V.id === 'top' ? 0.25 : 1, jit = opt.shake * far * (game.shake * 0.13 * (V.on ? 0.45 : 1) + (p.surf === 1 && !p.air ? Math.min(sp, 45) * 0.00022 : 0) + (p.air ? 0 : clamp(p.wspin - 0.3) * 0.006 + clamp(-(p.ax || 0) / 9 - 0.6) * clamp(sp / 30) * 0.007));
+  const t = game.clock, far = V.id === 'top' ? 0.25 : 1, jit = opt.shake * far * (game.shake * 0.13 * (V.on ? 0.45 : 1) + ((p.surf === 1 || p.surf === 4) && !p.air ? Math.min(sp, 45) * 0.00022 : 0) + (p.air ? 0 : clamp(p.wspin - 0.3) * 0.006 + clamp(-(p.ax || 0) / 9 - 0.6) * clamp(sp / 30) * 0.007));
   cam.position.x += Math.sin(t * 41) * jit * 0.5; cam.position.y += (Math.sin(t * 53 + 1) + Math.sin(t * 31)) * jit * 0.35; if (!V.on && V.id !== 'top') cam.rotateZ(rig.lean * 0.016); cam.fov = clamp(N.f, 25, 110);
   const wreck = stunt.wreck; if (wreck || (V.jump && !back)) { const f = stuntView(cam); if (f) { cam.fov = f; if (wreck) cam.near = Math.min(cam.near, 0.1); } }
   // never look out of the inside of the bodywork: on the way in and out the car is left out of the picture

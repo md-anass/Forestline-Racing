@@ -124,7 +124,7 @@ export class Forest {
     for (let k = 0; k <= rings; k++) for (let j = Math.max(j0, cj - k); j <= Math.min(j1, cj + k); j++) for (let i = Math.max(i0, ci - k); i <= Math.min(i1, ci + k); i++) {
       if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== k) continue;
       for (const id of w.buckets[j * B + i]) {
-        const t = w.trees[id]; if (t.type > 2) continue;
+        const t = w.trees[id]; if (t.type > 2 || t.down) continue;
         const dx = t.x - x, dz = t.z - z, d = dx * dx + dz * dz;
         const L = t.look; if ((d < n2 || (L === 2 && d < r2)) && c[L] < this.caps[L]) {
           const m = this.meshes[L][0].instanceMatrix.array, o = c[L]++ * 16;

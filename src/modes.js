@@ -4,9 +4,9 @@ import { $, G, fmt, game, save, sound, store } from './state.js';
 import { ghostKey, reward } from './race.js';
 import { CARS, makeCar } from './cars.js';
 import { clamp, lerp } from './noise.js';
-import { crumple, pose, poseV } from './drivers.js';
+import { crash, pose, poseV } from './drivers.js';
 import { setTime } from './main.js';
-import { flash } from './hud.js';
+import { flash, drift, driftKey } from './hud.js';
 import { firing } from './input.js';
 import { EVENTS } from './config.js';
 import { Vehicle, derive } from './physics.js';
@@ -22,7 +22,7 @@ export function ghostUpdate() {
 }
 export function swapWorld(w, floor) { // the open world is hidden, not unloaded
   if (game.world === w) return; if (game.world === game.openWorld) for (const o of G.open) { o.userData.show = o.visible; o.visible = false; } if (game.world.garage) game.garage.show(false); if (G.track) G.track.show(!!w.track);
-  game.world = game.player.w = w; if (w === game.openWorld) { for (const o of G.open) o.visible = o.userData.show; game.forest.last.set(1e9, 0); } if (w.garage) game.garage.show(true);
+  game.world = game.player.w = w; if (G.brk && !w.garage && !w.arena) G.brk.enter(w); if (w === game.openWorld) { for (const o of G.open) o.visible = o.userData.show; game.forest.last.set(1e9, 0); } if (w.garage) game.garage.show(true);
   game.lakes.arena = floor || null; setTime(game.time, !!G.lent); G.dyn.full = true; game.tracks.clear();
 }
 // Race locations are built when first needed and only the last one is kept
@@ -36,16 +36,14 @@ export function leaveArena() {
 export function demoDone(place, kills, rank) { const old = store.best_kills || 0; if (kills > old) { store.best_kills = kills; save(); } result(place === 1 ? 'Last word: you won' : `Finished ${place} of ${rank.length}`, `${kills} wrecked`, kills > old ? 'New personal best' : `Best ${old}. ${rank[0].name} led with ${rank[0].kills}.`, kills * 450 + [0, 1800, 1000, 500][place] || kills * 450); }
 export function startMode(k, e) {
   const o = {}; game.mode = { k, left: e.mode, score: 0, chain: 0, mult: 1, heat: 0, next: 4, trail: [], tn: 0 }; $('#racebox').hidden = false; $('#pos').style.fontSize = '52px'; game.state = 'drive';
-  if (k === 'demo') enterArena(); else if (k === 'drift') { game.player.reset(-420, 300, 1.2); game.player.vx = Math.sin(1.2) * 13; game.player.vz = Math.cos(1.2) * 13; flash('Drift!', 1.5); } else { game.world.paths.city.at(40, o); game.player.reset(o.x, o.z, o.yaw); flash('Run!', 1.5); }
+  if (k === 'demo') enterArena(); else if (k === 'drift') { if (game.mapK === 'ice') game.player.reset(-420, 300, 1.2); else { game.world.paths[game.mapK].at(game.mapK === 'forest' ? 60 : 40, o); game.player.reset(o.x, o.z, o.yaw); } drift.clear(); game.player.vx = Math.sin(game.player.yaw) * 13; game.player.vz = Math.cos(game.player.yaw) * 13; flash('Drift!', 1.5); } else { game.world.paths.city.at(40, o); game.player.reset(o.x, o.z, o.yaw); flash('Run!', 1.5); }
 }
 export function result(title, big, sub, pay = 0) { reward(pay); game.state = 'done'; $('#rtitle').textContent = title; $('#rtime').textContent = big; $('#rbest').textContent = sub; $('#result').hidden = false; }
 export function modeUpdate(dt) {
   const p = game.player, m = game.mode; if (m.k === 'demo') { game.demo.update(dt, firing(), game.clock); $('#rt').textContent = fmt(Math.max(0, game.demo.left)); $('#pos').textContent = game.demo.me ? game.demo.me.kills : 0; $('#lap').textContent = 'wrecked'; return; } m.left -= dt; $('#rt').textContent = fmt(Math.max(0, m.left));
   if (m.k === 'drift') {
-    const a = p.speed > 4 && p.vF > 0 ? Math.abs(Math.atan2(p.vS, p.vF)) : 0, on = a > 0.16 && a < 1.5 && !p.air && p.surf === 2;
-    if (on) { m.chain += a * p.speed * dt * 22; m.hold = 0.9; m.mult = 1 + Math.min(4, Math.floor(m.chain / 350)); } else if (m.chain && (m.hold -= dt) <= 0) { m.score += Math.round(m.chain * m.mult); flash(`+${Math.round(m.chain * m.mult)}`, 1); m.chain = 0; m.mult = 1; }
-    if (p.hits.length) { m.chain = 0; m.mult = 1; } $('#pos').textContent = m.score; $('#lap').textContent = m.chain ? `Slide ${Math.round(m.chain)} x${m.mult}` : 'Slide to score';
-    if (m.left <= 0) { m.score += Math.round(m.chain * m.mult); const old = store.best_score || 0; if (m.score > old) { store.best_score = m.score; save(); } result('Time up', String(m.score), m.score > old ? 'New high score' : `Best ${old}`, Math.min(4500, m.score * 0.12)); }
+    if (G.slid) m.score += G.slid; $('#pos').textContent = m.score; $('#lap').textContent = drift.chain ? `Slide ${drift.points} x${drift.mult}` : 'Slide to score';
+    if (m.left <= 0) { m.score += Math.round(drift.chain * drift.mult); drift.clear(); const k = driftKey(), old = store[k] || 0; if (m.score > old) { store[k] = m.score; save(); } result('Time up', String(m.score), m.score > old ? 'New high score' : `Best ${old}`, Math.min(4500, m.score * 0.12)); }
     return;
   }
   if ((m.tn += dt) > 0.12) { m.tn = 0; m.trail.push(p.x, p.z); if (m.trail.length > 700) { m.trail.splice(0, 2); for (const c of game.cops) c.ti = Math.max(0, c.ti - 2); } }
@@ -59,6 +57,7 @@ export function spawnCop() {
   const bar = new THREE.Group(); c.red = new THREE.MeshBasicMaterial(); c.blue = new THREE.MeshBasicMaterial(); for (const [s, m] of [[-1, c.red], [1, c.blue]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.24), m); b.position.set(s * 0.28, spec.H + 0.07, (spec.cabin[1] + spec.cabin[2]) / 2); bar.add(b); } c.car.body.add(bar); const door = new THREE.MeshBasicMaterial(); door.dispose(); game.scene.add(c.car.root); game.cops.push(c); placeCop(c, i);
 }
 export function placeCop(c, i) { const t = game.mode.trail, x = t[i], z = t[i + 1], j = Math.min(t.length - 2, i + 6); c.v.reset(x, z, j > i ? Math.atan2(t[j] - x, t[j + 1] - z) : game.player.yaw); c.ti = i; c.stuck = 0; }
+const STUNNED = { throttle: 0, brake: 0.3, steer: 0, hand: false };
 export function copDrive(c, dt) {
   const v = c.v, p = game.player, t = game.mode.trail, d = Math.hypot(p.x - v.x, p.z - v.z); let tx, tz;
   if (d < 26) { tx = p.x + p.vx * 0.35; tz = p.z + p.vz * 0.35; c.ti = Math.max(0, t.length - 2); } // close enough to go for the car
@@ -66,7 +65,7 @@ export function copDrive(c, dt) {
   let a = Math.atan2(tx - v.x, tz - v.z) - v.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); const want = d < 26 ? p.speed + 7 : clamp(34 - Math.abs(a) * 30, 9, 44);
   c.stuck = v.speed < 1.5 && d > 9 ? c.stuck + dt : 0; const rev = c.stuck > 0.8 && c.stuck < 2.2, k = c.ctl; k.throttle = !rev && v.speed < want ? 1 : 0; k.brake = rev || v.speed > want + 4 ? 1 : 0; k.steer = clamp(a * 2.6, -1, 1) * (rev ? -1 : 1); k.hand = false;
   if (c.stuck > 3.2 || d > 260) placeCop(c, Math.max(0, t.length - 80) & ~1);
-  c.acc = Math.min((c.acc || 0) + dt, 0.1); while (c.acc >= 1 / 120) { c.acc -= 1 / 120; v.step(1 / 120, k); }
-  for (const h of v.hits) crumple(c.car, v.yaw, ...h); v.hits.length = 0; v.bump = v.landed = 0;
+  c.acc = Math.min((c.acc || 0) + dt, 0.1); while (c.acc >= 1 / 120) { c.acc -= 1 / 120; if (v.daze > 0) { v.daze -= 1 / 120; v.step(1 / 120, STUNNED); } else v.step(1 / 120, k); }
+  crash(c.car, v.yaw, v.hits); v.hits.length = 0; v.bump = v.landed = 0;
   poseV(c.car, v); const f = Math.sin(game.clock * 14) > 0; c.red.color.setRGB(...(f ? [9, 0.3, 0.2] : [0.25, 0.02, 0.02])); c.blue.color.setRGB(...(f ? [0.02, 0.03, 0.25] : [0.3, 0.8, 11])); c.car.M.head.emissiveIntensity = G.lamp ? 9 : 3;
 }

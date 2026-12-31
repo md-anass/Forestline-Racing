@@ -13,6 +13,7 @@
     "test:handling": "node tests/handling.mjs --check",
     "test:dynamics": "node tests/dynamics.mjs --check",
     "test:drift": "node tests/drift.mjs --check",
+    "test:crash": "node tests/crash.mjs",
     "test:collisions": "node tests/collisions.mjs",
     "test:ai": "node tests/drivers.mjs",
     "test:tracks": "node tests/tracks.mjs",
