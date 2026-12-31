@@ -24,6 +24,9 @@ The menu has Start game, New game (mode, then map, then car), Modes, Maps, Cars 
 | Drift, 90 seconds | Frozen Lake, City, Lake Loop, Forest |
 | Police chase | City |
 | Demolition | Arena |
+| City of Shadows, the open-world story | Vicehaven |
+
+City of Shadows is "Nightfall": Alex Carter on foot and in any car, with traffic, police, shops and missions. Chapter 1 has six missions. F gets in and out, E talks and uses, M shows the map, Esc the pause menu with saving. How it is built and how chapters are added: `docs/vicehaven.md`.
 
 The garage holds 25 cars in seven classes, with a workshop for engine, drivetrain, handling, body and paint. Lamps, signs, traffic lights, hydrants, benches, bins, fences, barriers, crates, bus shelters and thin trees break when hit. All opponents are computer-driven; there is no online play.
 

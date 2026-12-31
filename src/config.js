@@ -24,7 +24,7 @@ export const EVENTS = {
 };
 // A mode is what you do, a map is where. Together they pick one entry of EVENTS.
 export const MODES = {
-  story: { name: 'City of Shadows', text: 'The story of Alex Carter in Vicehaven. Walk, drive, take jobs and keep the police off your back.', maps: ['vice'] },
+  story: { name: 'City of Shadows', text: 'Nightfall, the open-world story of Alex Carter in Vicehaven. Walk, drive, take jobs and keep the police off your back.', maps: ['vice'] },
   race: { name: 'Race', text: 'Five rivals, first to the line.', maps: ['city', 'loop', 'forest', 'ice', ...Object.keys(TRACKS)] },
   trial: { name: 'Time trial', text: 'Alone against the ghost of your best run.', maps: ['forest', 'loop', 'city', 'ice', ...Object.keys(TRACKS)] },
   free: { name: 'Free roam', text: 'The whole open world, no clock. Traffic shares the road.', maps: ['city', 'loop', 'forest', 'ice'] },

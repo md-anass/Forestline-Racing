@@ -3,7 +3,7 @@
 import { CHARACTERS } from './characters.js';
 import season1 from './season1.js';
 
-export const LIB = { packs: [], seasons: [], chapters: [], missions: [], sides: [], cast: { ...CHARACTERS }, places: {}, kinds: null };
+export const LIB = { packs: [], seasons: [], chapters: [], missions: [], sides: [], cast: { ...CHARACTERS }, places: {}, kinds: null, start: null };
 const list = (v) => (Array.isArray(v) ? v : []);
 // everything that is wrong with a pack, as readable sentences
 export function check(p, lib = LIB) {
@@ -16,7 +16,7 @@ export function check(p, lib = LIB) {
 }
 export function install(p, lib = LIB) {
   const bad = check(p, lib); if (bad.length) return bad; const mark = (o) => ({ ...o, pack: p.id }), swap = (k, L) => { lib[k] = [...lib[k].filter((o) => o.pack !== p.id), ...list(L).map(mark)]; }; lib.packs = [...lib.packs.filter((q) => q.id !== p.id), { id: p.id, version: p.version || 0 }];
-  if (p.season) swap('seasons', [p.season]); swap('chapters', p.chapters); swap('missions', p.missions); swap('sides', p.sides); lib.chapters.sort((a, b) => a.id - b.id); lib.missions = lib.missions.map((m, i) => [m, i]).sort((a, b) => a[0].chapter - b[0].chapter || a[1] - b[1]).map((e) => e[0]); for (const k in p.cast || {}) if (!lib.cast[k]) lib.cast[k] = p.cast[k]; for (const k in p.places || {}) if (!lib.places[k]) lib.places[k] = p.places[k]; return [];
+  if (p.start && !lib.start) lib.start = p.start; if (p.season) swap('seasons', [p.season]); swap('chapters', p.chapters); swap('missions', p.missions); swap('sides', p.sides); lib.chapters.sort((a, b) => a.id - b.id); lib.missions = lib.missions.map((m, i) => [m, i]).sort((a, b) => a[0].chapter - b[0].chapter || a[1] - b[1]).map((e) => e[0]); for (const k in p.cast || {}) if (!lib.cast[k]) lib.cast[k] = p.cast[k]; for (const k in p.places || {}) if (!lib.places[k]) lib.places[k] = p.places[k]; return [];
 }
 install(season1);
 export const missionById = (id) => LIB.missions.find((m) => m.id === id);

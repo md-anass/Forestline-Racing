@@ -53,7 +53,7 @@ export function sees(w, ax, az, bx, bz, far = 80) { const d = Math.hypot(bx - ax
 export const CRIMES = { person: [1, 3], officer: [0.5, 4], theft: [1, 2], crash: [0.3, 2], speed: [0.35, 1], flight: [0, 5] }; // stars it adds, and how far that alone can go
 export class Law {
   constructor(w) { this.w = w; this.units = []; this.spare = []; this.cap = 3; this.make = null; this.t = 0; this.clear(); }
-  clear() { this.stars = 0; this.heat = 0; this.cool = 0; this.arrest = 0; this.seen = false; this.last = null; this.wait = 2; this.run = 0; this.top = 5; }
+  clear() { this.stars = 0; this.heat = 0; this.cool = 0; this.arrest = 0; this.seen = false; this.last = null; this.wait = 2; this.run = 0; this.top = 5; this.grace = 0; }
   get need() { return 8 + this.stars * 5; } // seconds out of sight until the search is called off
   set(n, x, z) { n = Math.min(n, Math.max(this.top, this.stars)); this.stars = clamp(Math.max(this.stars, n), 0, 5); this.heat = Math.max(this.heat, this.stars); this.cool = 0; this.last = { x, z }; this.wait = Math.min(this.wait, 1); }
   // something happened at (x, z); it counts when somebody saw it. people: who stands about
@@ -77,7 +77,7 @@ export class Law {
     this.seen = seen; this.near = best; if (!this.stars) { this.heat = Math.max(0, this.heat - dt * 0.03); this.arrest = 0; return null; }
     if (seen) { this.cool = 0; this.last = { x: me.x, z: me.z, vx: me.vx, vz: me.vz }; this.run += dt; if (this.run > 45 && this.stars < Math.min(3, this.top) && me.speed > 15) { this.run = 0; this.heat = Math.min(3, this.heat + 1); this.set(Math.floor(this.heat), me.x, me.z); } } else this.cool += dt * (me.changed ? 2 : 1);
     if (this.cool > this.need) { this.clear(); return 'lost'; }
-    const caught = this.units.some((u) => u.eye && Math.hypot(u.v.x - me.x, u.v.z - me.z) < 8.5 && u.v.speed < 5) && me.speed < 2.4; this.arrest = clamp(this.arrest + (caught ? dt / 2.8 : -dt / 1.5)); return this.arrest >= 1 ? 'busted' : null;
+    const caught = this.units.some((u) => u.eye && Math.hypot(u.v.x - me.x, u.v.z - me.z) < 8.5 && u.v.speed < 5) && me.speed < 2.4; this.grace = Math.max(0, this.grace - dt); /* a chase in a mission starts with a moment to get going */ this.arrest = this.grace ? 0 : clamp(this.arrest + (caught ? dt / 2.8 : -dt / 1.5)); return this.arrest >= 1 ? 'busted' : null;
   }
   spot(me, f, rnd) { const L = this.w.net.lanes; for (let i = 0; i < 40; i++) { const l = L[Math.floor(rnd() * L.length)], p = l.at(rnd() * l.len, {}), X = p.x - me.x, Z = p.z - me.z, d = Math.hypot(X, Z); if (d < 75 || d > (this.stars ? 170 : 220)) continue; const c = ((p.x - f.x) * f.fx + (p.z - f.z) * f.fz) / Math.max(1, Math.hypot(p.x - f.x, p.z - f.z)); if (c > 0.2 && sees(this.w, me.x, me.z, p.x, p.z, 170)) continue; const to = Math.atan2(me.x - p.x, me.z - p.z); if (this.stars && Math.abs(wrap(to - p.yaw)) > 1.9) continue; if (this.units.some((u) => Math.hypot(u.v.x - p.x, u.v.z - p.z) < 14)) continue; return [p.x, p.z, p.yaw]; } return null; }
   stroll(me, rnd) { for (let i = 0; i < 20; i++) { const a = AV[Math.floor(rnd() * NX)].p, b = ST[Math.floor(rnd() * NZ)].p; if (Math.hypot(a - me.x, b - me.z) < 210) return [a, b]; } return [AV[2].p, ST[2].p]; }

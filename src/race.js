@@ -15,6 +15,7 @@ import { flash } from './hud.js';
 import { clamp } from './noise.js';
 import { credits, earn, money } from './build.js';
 import { startVice } from './vice/play.js';
+import { brandLoad } from './vice/logo.js';
 import { pause } from './input.js';
 
 // what an event pays, shown with its result
@@ -34,7 +35,7 @@ export function toMenu() {
   $('#menu').hidden = false; $('#hud').hidden = true; $('#pause').hidden = true; $('#result').hidden = true; view('home');
 }
 // the first start of a race location builds it, which takes a moment: say so instead of freezing
-function building(k) { const t = (k === 'trial' ? EVENTS[game.mapK] : EVENTS[k]).track; if (!t || (G.track && G.track.w.track === t)) return false; $('#loadtext').textContent = `Building ${(EVENTS[t] || EVENTS[k]).name}`; $('#loadbar').style.transform = 'scaleX(.5)'; $('#load').classList.remove('gone'); setTimeout(() => { try { trackWorld(t); startEvent(k); } finally { requestAnimationFrame(() => requestAnimationFrame(() => $('#load').classList.add('gone'))); } }, 60); return true; }
+function building(k) { const t = (k === 'trial' ? EVENTS[game.mapK] : EVENTS[k]).track; if (!t || (G.track && G.track.w.track === t)) return false; $('#loadtext').textContent = `Building ${(EVENTS[t] || EVENTS[k]).name}`; $('#loadbar').style.transform = 'scaleX(.5)'; brandLoad(EVENTS[t] && EVENTS[t].vice || EVENTS[k].vice); $('#load').classList.remove('gone'); setTimeout(() => { try { trackWorld(t); startEvent(k); } finally { requestAnimationFrame(() => requestAnimationFrame(() => $('#load').classList.add('gone'))); } }, 60); return true; }
 export function startEvent(k) {
   if (building(k)) return; if (roaming()) keepDents(); calm();
   endMode(); G.brk.reset(); game.openWorld.extra = []; game.car.repair(); game.player.hits.length = 0; if (MAPS[k]) choose('race', k); else choose(k, game.mapK);
