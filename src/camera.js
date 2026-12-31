@@ -23,10 +23,10 @@ export function resetCam() { opt = tidy(); delete store.cam; save(); G.snapCam =
 export function nextView(d = 1) { game.camMode = (game.camMode + d + VIEWS.length) % VIEWS.length; store.view = VIEWS[game.camMode].id; save(); const e = $('#cam'); e.querySelector('b').textContent = VIEWS[game.camMode].name; e.classList.add('on'); clearTimeout(told); told = setTimeout(() => e.classList.remove('on'), 1600); }
 export const landing = (v) => { rig.dv -= v * 2.6; };
 // The player's own car in the picture: all of it, without its windows (from the driver's seat), or not at all. Shadows and mirror images keep it whole.
-// The interior is made the first time somebody sits in the car.
+// The interior is made when a drive begins and drawn once, too small to see, so that changing to the driver's seat later does not hold up the game.
 function cabin(c) { if (!c.cabin) { const d = derive(c.spec); c.cabin = new Cabin(c, cabinMat, d.top, d.red); c.uni.uLine.value.setHex(c.cabin.b.cfg.line); } return c.cabin; }
 const HID = 2; let shown = null, shownCar = null;
-function show(how) { const c = game.car; if (how === shown && c === shownCar && how === 'all') return; shown = how; shownCar = c; const kit = c.turret; c.uni.uSeat.value = how === 'cabin' ? 1 : 0; if (how === 'cabin') cabin(c); if (c.cabin) c.cabin.root.visible = how === 'cabin'; for (const m of c.panels) m.layers.set(how === 'all' || (how === 'cabin' && m.userData.p !== 'glass') ? 0 : HID); for (const w of c.wheels) w.traverse((o) => o.layers.set(how === 'all' ? 0 : HID)); if (kit) kit.traverse((o) => o.layers.set(how === 'all' ? 0 : HID)); }
+function show(how) { const c = game.car; if (how === shown && c === shownCar && how === 'all') return; shown = how; shownCar = c; const kit = c.turret; c.uni.uSeat.value = how === 'cabin' ? 1 : 0; if (how === 'cabin') cabin(c); if (c.cabin) { const w = c.cabin.warm; c.cabin.root.visible = how === 'cabin' || w > 0; c.cabin.root.scale.setScalar(how === 'cabin' ? 1 : 0.001); if (w > 0) { c.cabin.warm--; shown = ''; } } for (const m of c.panels) m.layers.set(how === 'all' || (how === 'cabin' && m.userData.p !== 'glass') ? 0 : HID); for (const w of c.wheels) w.traverse((o) => o.layers.set(how === 'all' ? 0 : HID)); if (kit) kit.traverse((o) => o.layers.set(how === 'all' ? 0 : HID)); }
 // around the drawing of the scene itself: before() takes away what is in the way, after() puts it back for the mirrors
 let hide = 'all'; export const before = () => show(hide), after = () => show('all');
 export const aboard = () => hide !== 'all'; // the car's paint cannot be seen, so its reflections need no update
@@ -43,6 +43,7 @@ export function camera(dt, menu) {
   const wreck = stunt.wreck; if (wreck || (V.jump && !back)) { const f = stuntView(cam); if (f) { cam.fov = f; if (wreck) cam.near = Math.min(cam.near, 0.1); } }
   // never look out of the inside of the bodywork: on the way in and out the car is left out of the picture
   local.copy(cam.position).sub(game.car.root.position).applyQuaternion(qi(game.car.root.quaternion)); if (V.hide && !rig.moving && !wreck) hide = 'none'; else if (V.id === 'cockpit' && !wreck && (rig.t > 0.86 || back)) hide = 'cabin'; else if (inside(shape(game.car), local, 0.12)) hide = 'none';
+  if (!game.car.cabin && G.snapCam) { const c = cabin(game.car); c.step(1, p, ctl, G.lamp || 0); c.warm = 2; shown = ''; }
   if (hide === 'cabin') cabin(game.car).step(dt, p, ctl, G.lamp || 0);
   cam.updateProjectionMatrix(); const cut = G.snapCam || back !== wasBack; wasBack = back; G.snapCam = false;
   if (game.post) game.post.first = game.post.first || cut || warpCheck();

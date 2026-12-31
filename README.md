@@ -33,7 +33,8 @@ The race locations are Red Mesa Canyon, Azure Cliffs, Skyline Expressway (a city
 | W + S or W + Space | At a standstill: burnout. While moving, W + S brakes |
 | E, left click or the Fire button | Fire (arena) |
 | Q | Switch weapon (arena) |
-| C / B | Camera / look back |
+| V / Shift + V | Next / previous camera ([eleven views](docs/cameras.md)); C works too |
+| B | Look back |
 | X / Z | Gear up / gear down, with the manual gearbox |
 | R / F | Reset / repair (no repair in the arena) |
 | T | Time of day |
@@ -66,7 +67,8 @@ Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflectio
 | `contact.js`, `solids.js`, `debris.js` | Crashes: momentum, energy and crushing; guardrails and parked cars; parts that come off |
 | `controls.js`, `input.js` | How keys, stick and triggers become steering and pedals; reading the devices |
 | `cull.js`, `glow.js` | Skips scenery that cannot be seen; lamp glows and the blur of spinning wheels |
-| `menu.js`, `hud.js`, `camera.js`, `effects.js` | Menus, on-screen display, cameras, smoke and skid marks |
+| `menu.js`, `hud.js`, `effects.js` | Menus, on-screen display, smoke and skid marks |
+| `views.js`, `camera.js`, `interior.js` | The eleven camera views (no drawing); connecting them to the game; the interior of each car |
 | `tracks.js`, `trackview.js`, `trackparts.js` | The five race locations: road and rules (no drawing); how they look; trees, houses and rocks |
 | `stunt.js` | Slow-motion jumps, their camera, and cars breaking apart |
 | `carbody.js`, `carart.js` | Body shapes of the 25 cars; paint, lamp and plate pictures |
