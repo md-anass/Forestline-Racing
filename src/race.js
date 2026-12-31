@@ -14,6 +14,8 @@ import { CARS, COLORS } from './cars.js';
 import { flash } from './hud.js';
 import { clamp } from './noise.js';
 import { credits, earn, money } from './build.js';
+import { startVice } from './vice/play.js';
+import { pause } from './input.js';
 
 // what an event pays, shown with its result
 export function reward(v) { const got = earn(v); $('#rcash').textContent = got ? `Earned ${money(got)}, you have ${money(credits())}` : ''; }
@@ -32,7 +34,7 @@ export function toMenu() {
   $('#menu').hidden = false; $('#hud').hidden = true; $('#pause').hidden = true; $('#result').hidden = true; view('home');
 }
 // the first start of a race location builds it, which takes a moment: say so instead of freezing
-function building(k) { const t = (k === 'trial' ? EVENTS[game.mapK] : EVENTS[k]).track; if (!t || (G.track && G.track.w.track === t)) return false; $('#loadtext').textContent = `Building ${EVENTS[t].name}`; $('#loadbar').style.transform = 'scaleX(.5)'; $('#load').classList.remove('gone'); setTimeout(() => { try { trackWorld(t); startEvent(k); } finally { requestAnimationFrame(() => requestAnimationFrame(() => $('#load').classList.add('gone'))); } }, 60); return true; }
+function building(k) { const t = (k === 'trial' ? EVENTS[game.mapK] : EVENTS[k]).track; if (!t || (G.track && G.track.w.track === t)) return false; $('#loadtext').textContent = `Building ${(EVENTS[t] || EVENTS[k]).name}`; $('#loadbar').style.transform = 'scaleX(.5)'; $('#load').classList.remove('gone'); setTimeout(() => { try { trackWorld(t); startEvent(k); } finally { requestAnimationFrame(() => requestAnimationFrame(() => $('#load').classList.add('gone'))); } }, 60); return true; }
 export function startEvent(k) {
   if (building(k)) return; if (roaming()) keepDents(); calm();
   endMode(); G.brk.reset(); game.openWorld.extra = []; game.car.repair(); game.player.hits.length = 0; if (MAPS[k]) choose('race', k); else choose(k, game.mapK);
@@ -44,7 +46,7 @@ export function startEvent(k) {
     const sed = CARS.filter((c) => c.sedan && !c.coupe), ns = sed.length; for (let i = 0; i < 6; i++) { const back = i % 2, d = new Driver(sed[i % ns], COLORS[(i * 3 + 2) % 8], p, (p.len * (0.72 + 0.03 + i * 0.045 + (i > 3 ? 0.3 : 0))) % p.len, -3, 0.6 + 0.05 * i, 4, { dir: back ? -1 : 1, top: 19 + i }); game.rivals.push(d); }
     for (let i = 0; i < 3; i++) { const d = new Driver(sed[(i + 1) % ns], COLORS[(i * 3 + 4) % 8], cp, cp.len * (0.12 + i * 0.3), -3, 0.8, 4, { top: 11 }); game.rivals.push(d); }
     game.state = 'drive'; $('#racebox').hidden = true; flash('Free roam', 2);
-  } else if (e.mode) startMode(k, e); else {
+  } else if (e.vice) startVice({ enter: () => swapWorld(trackWorld('vice')), pause: () => pause(true) }); else if (e.mode) startMode(k, e); else {
     const p = game.world.paths[e.path], s0 = p.closed ? 70 : 30; p.at(s0 - 6, o); game.player.reset(o.x + Math.cos(o.yaw) * -2.4, o.z + Math.sin(o.yaw) * 2.4, o.yaw);
     game.race = { e, p, laps: e.laps, idx: o.i, dist: s0 - 6, t: 0, start: s0 + 34, count: 3.99, finish: 0, off: 0, lap: 1 }; game.race.end = p.closed ? game.race.start + p.len * e.laps : p.len - 30;
     if (e.solo) startGhost(); const own = game.player.s, pool = CARS.filter((c, i) => i !== game.carI).sort((a, b) => Math.abs(a.top - own.top) - Math.abs(b.top - own.top)); for (let i = 0; i < (e.solo ? 0 : 5); i++) game.rivals.push(new Driver(pool[i % pool.length], COLORS[(i * 3 + 1) % 8], p, s0 + 0.5 + i * 6.5, i % 2 ? -2.4 : 2.4, 0.9 + 0.035 * ((i * 2) % 5), e.alat, { race: true, wide: e.path === 'ice' ? 4.5 : 3.2, limit: e.path === 'ice' ? 6 : 4.4, ...(e.track ? { world: levelOf(s0 + 0.5 + i * 6.5) } : {}) })); if (e.track) for (const r of game.rivals) r.world.ref = () => r.world.height(r.s);

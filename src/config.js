@@ -20,9 +20,11 @@ export const EVENTS = {
   drift: { name: 'Drift', text: '90 seconds. Hold long slides and link them to build a multiplier. Hitting something loses the combo.', mode: 90 },
   demo: { name: 'Demolition arena', text: 'Eight armoured cars, one closed arena, three minutes. Drive through the glowing circles for a minigun, rockets or mines, then wreck the rest.', mode: 180, arena: true },
   chase: { name: 'Police chase', text: 'Escape the Frosthaven police for two minutes.', mode: 120 },
+  story: { name: 'Vicehaven', text: 'City of Shadows, season 1. On foot and on wheels.', track: 'vice', vice: true },
 };
 // A mode is what you do, a map is where. Together they pick one entry of EVENTS.
 export const MODES = {
+  story: { name: 'City of Shadows', text: 'The story of Alex Carter in Vicehaven. Walk, drive, take jobs and keep the police off your back.', maps: ['vice'] },
   race: { name: 'Race', text: 'Five rivals, first to the line.', maps: ['city', 'loop', 'forest', 'ice', ...Object.keys(TRACKS)] },
   trial: { name: 'Time trial', text: 'Alone against the ghost of your best run.', maps: ['forest', 'loop', 'city', 'ice', ...Object.keys(TRACKS)] },
   free: { name: 'Free roam', text: 'The whole open world, no clock. Traffic shares the road.', maps: ['city', 'loop', 'forest', 'ice'] },
@@ -31,6 +33,7 @@ export const MODES = {
   demo: { name: 'Demolition', text: 'Eight armoured cars, three minutes. Drive through the glowing circles for a minigun, rockets or mines.', maps: ['arena'] },
 };
 export const MAPS = {
+  vice: { name: 'Vicehaven, Downtown', text: 'A coastal city of neon, palms and long avenues. Only for the story.' },
   city: { name: 'Frosthaven City', text: 'Towers, shops and right-angle corners.' },
   loop: { name: 'Lake Loop', text: 'The long perimeter road past all four lakes.' },
   forest: { name: 'Black Spruce Forest', text: 'Fast sweepers through deep forest.' },

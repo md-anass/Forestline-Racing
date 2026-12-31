@@ -60,6 +60,7 @@ export const game = {
   shake: 0,
   camYaw: 0,
   mode: null,
+  vice: null, // the story in Vicehaven while it runs, see vice/play.js
   ghost: null,
   cops: [],
   flashT: 0,

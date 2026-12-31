@@ -20,7 +20,9 @@
     "test:parts": "node tests/parts.mjs",
     "test:bodies": "node tests/bodies.mjs",
     "test:cameras": "node tests/cameras.mjs",
-    "test:interiors": "node tests/interiors.mjs"
+    "test:interiors": "node tests/interiors.mjs",
+    "test:vice": "node tests/vice.mjs",
+    "test:roads": "node tests/roads.mjs"
   },
   "keywords": [],
   "author": "",

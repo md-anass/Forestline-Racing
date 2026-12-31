@@ -34,7 +34,7 @@ const local = new V3();
 
 export function camera(dt, menu) {
   hide = 'all'; if (G.eye) { const e = G.eye; game.cam.position.set(...e.p); game.cam.lookAt(...e.t); game.cam.fov = e.f || 40; game.cam.updateProjectionMatrix(); return; } // fixed view for tests
-  const p = game.player, sp = p.speed || 0; if (menu) { menuCam(dt, p); return; }
+  const p = game.player, sp = p.speed || 0; if (menu) { menuCam(dt, p); return; } if (game.vice && game.vice.foot) { game.vice.camera(dt); G.snapCam = true; return; }
   const back = !!keys.KeyB, w = game.world, sim = Math.max(0, Math.min(acc + dt, 0.12) - game.acc); acc = game.acc; game.shake *= Math.exp(-5 * dt); if (game.camMode !== rig.view) rig.go(game.camMode, p);
   const N = rig.step(dt, sim, p, game.car, w, opt, { snap: G.snapCam, back, cars: others() }), V = back ? N.V : VIEWS[rig.view], cam = game.cam; game.camYaw = rig.h; cam.up.set(0, 1, 0); cam.position.copy(N.p); cam.quaternion.copy(N.q); cam.near = N.n;
   // a fine tremble on rough ground, when the tyres spin or the brakes are hard on; all of it comes from the car's own forces. A rumble rather than random jumps from frame to frame.
@@ -49,7 +49,7 @@ export function camera(dt, menu) {
   if (game.post) game.post.first = game.post.first || cut || warpCheck();
 }
 const near2 = []; // the cars around the player, for the views that look at the player's car from the side
-function others() { near2.length = 0; const p = game.player, add = (o) => { if (o && Math.abs(o.x - p.x) < 14 && Math.abs(o.z - p.z) < 14) near2.push(o); }; if (game.world.arena) for (const f of game.demo.f) { if (f.v !== p) add(f.v); } else { for (const r of game.rivals) add(r); for (const c of game.cops) add(c.v); } return near2; }
+function others() { near2.length = 0; const p = game.player, add = (o) => { if (o && Math.abs(o.x - p.x) < 14 && Math.abs(o.z - p.z) < 14) near2.push(o); }; if (game.world.arena) for (const f of game.demo.f) { if (f.v !== p) add(f.v); } else { for (const r of game.rivals) add(r); for (const c of game.cops) add(c.v); if (game.vice) game.vice.near(add); } return near2; }
 const inv = { q: null }; const qi = (q) => (inv.q || (inv.q = q.clone())).copy(q).invert();
 function menuCam(dt, p) {
   const inG = game.world.garage, wide = innerWidth > 700; game.orbit += inG ? 0 : dt * 0.07; const A = inG ? game.aim : null; if (A) game.drag = lerp(game.drag, near(game.drag, A.a - 0.12), 1 - Math.exp(-5 * dt)); const a = inG ? 0.12 + (A ? 0 : Math.sin(game.clock * 0.16) * 0.2) + game.drag : game.orbit + game.drag, r = inG ? 7.4 * (A ? A.z : game.zoom) : 6.4 + Math.sin(game.orbit * 0.7) * 0.4;
