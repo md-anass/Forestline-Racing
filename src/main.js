@@ -70,7 +70,7 @@ export async function init() {
   game.carI = clamp(store.car | 0, 0, CARS.length - 1); game.time = TIMES[store.time] ? store.time : 'dawn';
   game.player = new Vehicle(CARS[game.carI], game.world); aids(); G.map = drawMap();
   if (!owned(CARS[game.carI])) game.carI = 0; setCar(); setTime(game.time); buildUI(); if (game.qk === 'low') { setFx('blur', 0); $('[data-fx=blur]').checked = false; } resize(); addEventListener('resize', resize); toMenu();
-  await step('Warming up shaders', 0.95); frame(performance.now(), true);
+  await step('Warming up shaders', 0.95); crashOnce(); frame(performance.now(), true); crashOver();
   $('#load').classList.add('gone'); game.last = performance.now(); requestAnimationFrame(loop);
 }
 // Course marker: a slim banded post on a rubber foot, with a flag panel that shows from both sides
@@ -118,6 +118,14 @@ export function resize() {
   const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4.2e6 / (w * h))); game.R.setPixelRatio(pr); game.R.setSize(w, h, false); game.cam.aspect = w / h; game.cam.updateProjectionMatrix(); scaleTo(game.dyn);
 }
 export function scaleTo(d) { game.dyn = d; const W = game.R.domElement.width, H = game.R.domElement.height, k = Math.min(game.q.scale, Math.sqrt((game.q.cap * 1e6) / (W * H))) * d, w = Math.round(W * k), h = Math.round(H * k); game.post.resize(w, h, game.q.samples); game.lakes.resize(innerWidth * game.q.refl, innerHeight * game.q.refl); game.snow.m.uniforms.h.value = game.spray.m.uniforms.h.value = G.glow.mat.uniforms.h.value = h; game.demo && game.demo.scale(h); }
+// The first crash of the game must not stop the picture while the graphics card prepares broken cars, glass and planks: show them once behind the loading screen.
+// The spare car stays in memory, because its prepared shaders go when it goes.
+let spare = null;
+function crashOnce() {
+  const c = game.car, p = game.player, s = specOf(CARS[0]); spare = makeCar(s, s.paint, { fancy: game.q.fancy }); spare.root.position.set(p.x + Math.cos(p.yaw) * 3, p.y, p.z - Math.sin(p.yaw) * 3); game.scene.add(spare.root); for (const q of [c, spare]) q.dent(0, 0.58, q.spec.L / 2, 0, -1, 14, 0);
+  G.bits.splinters(p.x, p.y + 1, p.z, 0, 0, 3); G.bits.shards(p.x, p.y + 1, p.z, 0, 0, 0, 6, 1); G.bits.branch(p.x, p.y + 2, p.z, 0, 0, 0, 1); G.brk.spark(p.x, p.y + 1, p.z, 0, 0, 3); G.chips.burst(p.x, p.y + 1, p.z, 0, 0, 3, c.M.paint.color);
+}
+function crashOver() { for (const q of [game.car, spare]) { q.repair(); q.loose.length = 0; } spare.root.removeFromParent(); G.bits.clear(); G.chips.clear(); }
 export function loop(t) { requestAnimationFrame(loop); frame(t); }
 export function frame(now, warm) {
   let dt = warm ? 0.016 : Math.min(0.1, Math.max(0.001, (now - game.last) / 1000)); const real = warm ? dt : Math.min(1, Math.max(0.001, (now - game.last) / 1000)); game.histT += real; game.last = now;

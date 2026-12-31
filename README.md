@@ -16,11 +16,11 @@ The menu has Start game, New game (mode, then map, then car), Modes, Maps, Cars 
 | Race, five opponents | City, Lake Loop, Forest, Frozen Lake, and the five race locations |
 | Time trial against your ghost | Forest, Lake Loop, City, Frozen Lake, and the five race locations |
 | Free roam with traffic | City, Lake Loop, Forest, Frozen Lake |
-| Ice drift | Frozen Lake |
+| Drift, 90 seconds | Frozen Lake, City, Lake Loop, Forest |
 | Police chase | City |
 | Demolition | Arena |
 
-The garage holds 25 cars in seven classes, with a workshop for engine, drivetrain, handling, body and paint. Lamps, signs, traffic lights, hydrants, benches and bins break when hit. All opponents are computer-driven; there is no online play.
+The garage holds 25 cars in seven classes, with a workshop for engine, drivetrain, handling, body and paint. Lamps, signs, traffic lights, hydrants, benches, bins, fences, barriers, crates, bus shelters and thin trees break when hit. All opponents are computer-driven; there is no online play.
 
 The race locations are Red Mesa Canyon, Azure Cliffs, Skyline Expressway (a city at night), Emerald Rainforest and Ember Volcano. Their roads climb, drop and cross over themselves, and barriers and nets keep every car on the road. Long jumps play in slow motion with the camera going round the car (Settings > Effects > Slow-motion jumps). A hard crash there tears the car apart; it is put back on the road, repaired, after about four seconds.
 
@@ -35,7 +35,7 @@ The race locations are Red Mesa Canyon, Azure Cliffs, Skyline Expressway (a city
 | Q | Switch weapon (arena) |
 | C / B | Camera / look back |
 | X / Z | Gear up / gear down, with the manual gearbox |
-| R / F | Reset / repair (no repair in the arena) |
+| R / F | Reset / repair (no repair in the arena; free roam keeps the dents until then) |
 | T | Time of day |
 | Esc or P | Pause and settings |
 
@@ -48,6 +48,8 @@ Gearbox (automatic or manual), ABS and traction control are separate choices in 
 - Full power in a slow bend: the rear-drive cars step out a little and stay under control, the others mostly grip. Without traction control most of them slide.
 - Drift (rear and all-wheel drive): turn in, pull the handbrake for half a second, let go and keep the throttle on. Tap the opposite way to hold the angle. To finish, hold the opposite way or lift off.
 - The front-wheel drive Meridian slides on the handbrake but pulls itself straight again. Lifting off in a bend turns it in.
+- Donut: roll slowly, then hold W, A (or D) and Space together. Space may stay down or be let go. Steer the other way or lift off to stop.
+- Crashes, breakable things, damage levels and drift figures: [docs/crash-and-drift.md](docs/crash-and-drift.md).
 - Before-and-after figures and a checklist for trying it by hand: [docs/driving.md](docs/driving.md).
 - With the manual gearbox the car stays in gear until you press X; a hint appears at the rev limiter.
 
@@ -78,7 +80,7 @@ Settings > Quality > Low, then switch off "Soft shadows" and "Live car reflectio
 `assets.js` and `game.js` are built files. They are kept in Git so any version runs without a build step.
 
 ## Tests
-`npm run test:cars` measures all 25 cars, and `npm run test:driving` checks ABS, traction control, gears, driven wheels, stability and drifting. `npm run test:collisions` checks crashes and `npm run test:ai` drives opponents and traffic through the real world. `npm run test:handling` drives every car with keyboard keys: steering, grip, braking, drifting and recovery. `npm run test:dynamics` checks every combination of keys: burnouts, emergency stops, power slides, reverse and random keys. `npm run test:tracks` checks the five locations: slopes, bridges, jumps, barriers and opponents. They need no browser; run them one at a time, because the timing check fails on a busy computer.
+`npm run test:cars` measures all 25 cars, and `npm run test:driving` checks ABS, traction control, gears, driven wheels, stability and drifting. `npm run test:collisions` and `npm run test:crash` check crashes and what breaks, `npm run test:drift` checks donuts and slides and `npm run test:ai` drives opponents and traffic through the real world. `npm run test:handling` drives every car with keyboard keys: steering, grip, braking, drifting and recovery. `npm run test:dynamics` checks every combination of keys: burnouts, emergency stops, power slides, reverse and random keys. `npm run test:tracks` checks the five locations: slopes, bridges, jumps, barriers and opponents. They need no browser; run them one at a time, because the timing check fails on a busy computer.
 
 `node tests/handling.mjs` prints the handling tables, `--from <folder>` does the same for another copy of the game to compare with, and `--roads` drives the real roads with keys only.
 
