@@ -8,6 +8,11 @@ An open-world winter racing game that runs in the browser (WebGL 2, Three.js 0.1
 
 After changing files in `src/`, run `npm run build`. Run `npm run build:assets` only if files in `assets/` change.
 
+## Windows version
+`desktop/dist/Frostline-<version>.exe` is the whole game in one file, with its own browser engine (Electron). It needs no internet and no other program. The first start unpacks it once to `%LOCALAPPDATA%\Frostline`; saved games are in `%APPDATA%\Frostline` and stay when a newer version is started. F11 switches full screen. The file is not signed, so Windows warns at the first start.
+
+To make a new version: raise `version` in `desktop/package.json`, run `npm install` in `desktop` once (and `node node_modules/electron/install.js` if Electron's program files are missing), then `npm run build:exe`. Saved games of the browser version and of the Windows version are separate.
+
 ## Playing
 The menu has Start game, New game (mode, then map, then car), Modes, Maps, Cars and Settings.
 
@@ -106,4 +111,4 @@ V1 is the Git tag `v1-baseline`.
 Records and settings are stored in the browser, not in the project, so switching versions does not remove them.
 
 ## Credits
-Photo textures and HDRI skies: Poly Haven (CC0), see `assets/LICENSE.txt`. Everything else is generated in code.
+Photo textures and HDRI skies: Poly Haven (CC0), see `assets/LICENSE.txt`. Everything else is generated in code. Libraries: Three.js, Jolt Physics and, in the Windows version, Electron (all MIT).

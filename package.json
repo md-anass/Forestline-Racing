@@ -5,6 +5,7 @@
   "main": "game.js",
   "scripts": {
     "build": "esbuild src/main.js --bundle --minify --format=iife --outfile=game.js",
+    "build:exe": "node desktop/build.mjs",
     "build:jolt": "esbuild src/jolt.js --bundle --minify --format=iife --external:node:module --outfile=jolt.js",
     "build:assets": "esbuild src/assets.js --bundle --format=iife --outfile=assets.js --loader:.jpg=dataurl --loader:.hdr=binary",
     "dev": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=5178",

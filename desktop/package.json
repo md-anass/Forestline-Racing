@@ -1,0 +1,9 @@
+{
+  "name": "frostline-desktop",
+  "productName": "Frostline",
+  "version": "0.1.0",
+  "description": "Windows version of the game: the same files in a window of their own",
+  "private": true,
+  "license": "ISC",
+  "devDependencies": { "electron": "45.8.3" }
+}
