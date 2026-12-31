@@ -18,9 +18,9 @@ export class Spray {
   constructor(scene, tex, max = 420) {
     this.max = max; this.i = 0; this.p = new Float32Array(max * 3); this.d = new Float32Array(max * 4); this.v = new Float32Array(max * 3); this.life = new Float32Array(max); this.ttl = new Float32Array(max).fill(1); this.sz = new Float32Array(max); this.al = new Float32Array(max);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('d', new THREE.BufferAttribute(this.d, 4));
-    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: tex }, col: U.uSnowLit, h: { value: 500 } },
+    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: tex }, col: U.uSnowLit, dust: { value: new THREE.Vector3(0.8, 0.64, 0.45) }, h: { value: 500 } },
       vertexShader: 'attribute vec4 d; uniform float h; varying float a, r, q; void main(){ q = d.w; vec4 m = viewMatrix * vec4( position, 1. ); gl_Position = projectionMatrix * m; a = d.y * smoothstep( .6, 2.5, - m.z ); r = d.z; gl_PointSize = d.y <= 0. ? 0. : min( h * d.x / max( - m.z, .5 ), 260. ); }',
-      fragmentShader: 'uniform sampler2D t; uniform vec3 col; varying float a, r, q; void main(){ vec2 p = gl_PointCoord - .5; float c = cos( r ), s = sin( r ); float k = texture2D( t, vec2( c*p.x - s*p.y, s*p.x + c*p.y ) + .5 ).a; float l = dot( col, vec3( .3, .59, .11 ) ); vec3 w = mix( mix( vec3( l ), col, .45 ), vec3( l ) * vec3( .74, .76, .8 ), q ); gl_FragColor = vec4( w * ( .92 - p.y * .4 ), k * a ); }' /* q: 0 snow, 1 rubber smoke; the top of a puff catches more light */ });
+      fragmentShader: 'uniform sampler2D t; uniform vec3 col, dust; varying float a, r, q; void main(){ vec2 p = gl_PointCoord - .5; float c = cos( r ), s = sin( r ); float k = texture2D( t, vec2( c*p.x - s*p.y, s*p.x + c*p.y ) + .5 ).a; float l = dot( col, vec3( .3, .59, .11 ) ); vec3 w = mix( mix( vec3( l ), col, .45 ), vec3( l ) * vec3( .74, .76, .8 ), min( q, 1. ) ); if( q > 1.5 ) w = l * dust; gl_FragColor = vec4( w * ( .92 - p.y * .4 ), k * a ); }' /* q: 0 snow, 1 rubber smoke, 2 dust; the top of a puff catches more light */ });
     this.o = new THREE.Points(g, this.m); this.o.frustumCulled = false; this.o.renderOrder = 61; scene.add(this.o);
   }
   emit(x, y, z, vx, vy, vz, size, alpha, ttl, smoke = 0) {
@@ -50,6 +50,7 @@ export class Tracks {
         void main(){ float a = abs( v.x ), edge = smoothstep( 1., .72, a ), k; vec3 t;
           if( v.w < .5 ){ float rib = .55 + .45 * smoothstep( .15, .45, abs( fract( v.x * 2.5 ) - .5 ) * 2. ); k = edge * rib * ( .55 + .6 * n( vec2( v.x * 9., v.y * 2.2 ) ) ) * ( .7 + .3 * n( vec2( v.x * 30., v.y * 14. ) ) ); t = vec3( 1., .98, .95 ); }
           else if( v.w < 1.5 ){ float tr = .75 + .25 * step( .5, fract( v.y * 7. + a * 1.4 ) ); k = edge * tr * ( .8 + .3 * n( vec2( v.x * 5., v.y * 3. ) ) ) + .35 * smoothstep( .7, .85, a ) * smoothstep( 1., .9, a ); t = vec3( 1., .86, .66 ); }
+          else if( v.w > 3.5 ){ k = edge * ( .45 + .55 * n( vec2( v.x * 7., v.y * 5. ) ) ); t = vec3( .8, .9, 1. ); } // loose earth, turned up darker
           else { k = edge * smoothstep( .35, .8, n( vec2( v.x * 16., v.y * .8 ) ) ); t = vec3( .9, .75, .6 ); }
           k *= v.z * smoothstep( 170., 60., z ); gl_FragColor = vec4( 1. - clamp( k, 0., .93 ) * t, 1. ); }` }));
     this.o.frustumCulled = false; this.o.renderOrder = 55; scene.add(this.o);

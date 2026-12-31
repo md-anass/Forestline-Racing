@@ -94,7 +94,7 @@ export class TrackWorld {
       const P = (k) => [a[k * 2] + Math.cos(p.yaw[k]) * (WALL + 0.2) * s, a[k * 2 + 1] - Math.sin(p.yaw[k]) * (WALL + 0.2) * s], A = P(i), B = P(j), dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz), x = (A[0] + B[0]) / 2, z = (A[1] + B[1]) / 2, k = Math.sign((a[i * 2] - x) * dz - (a[i * 2 + 1] - z) * dx) || 1; // the normal points at the road
       const b = { type: 10, x, z, y: Math.min(h[i], h[j]), nx: (dz / l) * k, nz: (-dx / l) * k, h: l / 2 + 0.25, r: l / 2, t: 0.2, out: 0, tall: jump ? 12 : 3 }; W.push(b); const key = Math.floor(x / 24) * 4096 + Math.floor(z / 24); let c = this.wc.get(key); if (!c) this.wc.set(key, (c = [])); c.push(b); } }
   }
-  near(x, z, R, out) { const y = this.ref ? this.ref() : this.y0, m = R + 3; let n = 0; for (let i = Math.floor((x - m) / 24); i <= Math.floor((x + m) / 24); i++) for (let j = Math.floor((z - m) / 24); j <= Math.floor((z + m) / 24); j++) { const c = this.wc.get(i * 4096 + j); if (c) for (const b of c) if (Math.abs(b.y - y) < 5 && Math.hypot(b.x - x, b.z - z) < R + b.r) out[n++] = b; } return n; }
+  near(x, z, R, out) { const y = this.ref ? this.ref() : this.y0, m = R + 3; let n = 0; for (let i = Math.floor((x - m) / 24); i <= Math.floor((x + m) / 24); i++) for (let j = Math.floor((z - m) / 24); j <= Math.floor((z + m) / 24); j++) { const c = this.wc.get(i * 4096 + j); if (c) for (const b of c) if (Math.abs(b.y - y) < 5 && Math.hypot(b.x - x, b.z - z) < R + b.r) out[n++] = b; } if (this.extra) for (const t of this.extra) if (Math.abs(t.x - x) < R + 1 && Math.abs(t.z - z) < R + 1 && Math.abs(t.y - y) < 5) out[n++] = t; return n; }
   inBuilding() { return false; }
   hit() {}
 }

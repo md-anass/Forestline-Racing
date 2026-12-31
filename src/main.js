@@ -19,6 +19,7 @@ import { Sky, TIMES } from './sky.js';
 import { Snowfall, Spray, Tracks, Chips } from './particles.js';
 import { Post } from './post.js';
 import { Breaks } from './breaks.js';
+import { Bits } from './bits.js';
 import { Demolition } from './arena.js';
 import { CARS, COLORS, cacheInfo, makeCar } from './cars.js';
 import { Vehicle } from './physics.js';
@@ -27,7 +28,7 @@ import { Solids } from './solids.js';
 import { Debris } from './debris.js';
 import { Cull } from './cull.js';
 import { env } from './ai.js';
-import { drawMap, flash, hud } from './hud.js';
+import { drawMap, flash, hud, driftStep } from './hud.js';
 import { demoDone, ghostUpdate, modeUpdate } from './modes.js';
 import { Garage } from './garage.js';
 import { buildUI, setFx, showCar, view } from './menu.js';
@@ -63,7 +64,7 @@ export async function init() {
   game.snow = new Snowfall(game.scene, game.q.snow); game.spray = new Spray(game.scene, game.T.puff, game.qk === 'low' ? 220 : 420); game.tracks = new Tracks(game.scene); game.post = new Post(game.R, game.q);
   G.blob = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: game.T.blob, blending: THREE.MultiplyBlending, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 12); G.blob.frustumCulled = false; G.blob.renderOrder = 54; G.blob.count = 0; game.scene.add(G.blob);
   G.gates = new THREE.InstancedMesh(markerGeo(), markerMat(), 120); G.gates.count = 0; G.gates.frustumCulled = false; game.scene.add(G.gates);
-  G.arch = arch(); G.arch.visible = false; game.scene.add(G.arch); G.brk = new Breaks(game.scene, game.world, G.city, G.props, G.gates, { spray: game.spray, sound, eye: () => game.cam.position }); G.solids = new Solids(game.scene, game.world, G.props.parked); G.debris = new Debris(game.scene); G.glow = new Glow(game.scene); G.chips = new Chips(game.scene); G.cull = new Cull(game.scene.children, 95, game.q.see); const br = G.brk.reset.bind(G.brk); G.brk.reset = () => { br(); G.solids.reset(); G.debris.clear(); G.chips.clear(); };
+  G.arch = arch(); G.arch.visible = false; game.scene.add(G.arch); const had = game.scene.children.length; G.brk = new Breaks(game.scene, game.world, G.city, G.props, G.gates, { spray: game.spray, sound, bits: (G.bits = new Bits(game.scene, game.T.bough, game.qk === 'low')), forest: game.forest, eye: () => game.cam.position, cars: () => [game.player, ...game.rivals.map((r) => r.ph), ...game.cops.map((q) => q.v)] }); G.solids = new Solids(game.scene, game.world, G.props.parked); G.open.push(...game.scene.children.slice(had).filter((o) => o !== G.brk.sp && !G.bits.pools.some((q) => q.o === o))); /* they belong to the open world and are hidden with it */ G.debris = new Debris(game.scene); G.glow = new Glow(game.scene); G.chips = new Chips(game.scene); G.cull = new Cull(game.scene.children, 95, game.q.see); const br = G.brk.reset.bind(G.brk); G.brk.reset = () => { br(); G.solids.reset(); G.debris.clear(); G.chips.clear(); };
   game.demo = new Demolition({ scene: game.scene, T: game.T, U, CARS, COLORS, makeCar, Vehicle, poseV, crumple, sound, flash, shake: (v) => { game.shake = Math.max(game.shake, v); }, snap: () => { G.snapCam = true; game.tracks.clear(); }, done: demoDone });
   openBuilds(); await step('Opening the garage', 0.86); game.garage = new Garage(game.R, game.scene, game.T, ORDER, (i) => { const s = specOf(CARS[i]); return makeCar(s, s.paint, { fancy: game.q.fancy }); });
   game.carI = clamp(store.car | 0, 0, CARS.length - 1); game.time = TIMES[store.time] ? store.time : 'dawn';
@@ -125,14 +126,14 @@ export function frame(now, warm) {
     input(dt); if (stunt.wreck) { ctl.throttle = 0; ctl.brake = 0.25; ctl.steer = 0; ctl.hand = game.player.speed < 1; } game.acc = Math.min(game.acc + dt, 0.12);
     env.world = game.openWorld; env.race = game.race; env.player = game.player; env.cars = game.rivals; env.cops = game.cops; env.eye = game.cam.position; env.t = game.clock;
     while (game.acc >= 1 / 120) { game.acc -= 1 / 120; if (game.state === 'count') { game.player.step(1 / 120, { throttle: 0, brake: 0, steer: ctl.steer, hand: true }); game.player.rpm = lerp(game.player.rpm, 0.2 + ctl.throttle * 0.6, 0.05); } else game.player.step(1 / 120, ctl); for (const r of game.rivals) r.step(1 / 120, game.state === 'drive' && !r.wreck); bumpCars(); }
-    for (const r of game.rivals) r.draw(); if (game.race) { raceUpdate(dt); if (game.ghost && game.state === 'drive') ghostUpdate(); } if (game.mode && game.state === 'drive') modeUpdate(dt); effects(dt);
+    for (const r of game.rivals) r.draw(); G.slid = driftStep(dt); if (game.race) { raceUpdate(dt); if (game.ghost && game.state === 'drive') ghostUpdate(); } if (game.mode && game.state === 'drive') modeUpdate(dt); effects(dt);
   }
   if (G.norender) return;
   const p = game.player, menu = game.state === 'menu';
   poseV(game.car, p); if (menu) game.car.wheels[0].rotation.y = game.car.wheels[1].rotation.y = 0.35; const open = game.world === game.openWorld; if (open) G.city.update(game.clock);
   if (dt && !game.world.garage && !game.world.track) ripples(dt); if (game.world.garage) { game.garage.fill(game.carI); game.garage.alone(shopTab() !== 'cars'); dynoStep(real); } else if (game.world.track) { G.brk.update(dt, p.x, p.z); } else if (game.world.arena) { game.demo.draw(dt); game.demo.hud(dt, game.cam, $); } else { G.props.update(game.clock); G.brk.update(dt, p.x, p.z); G.solids.update(); G.floes.update(p, game.clock, dt, G.rip); }
   game.car.M.tail.emissiveIntensity = ctl.brake || ctl.hand ? 5 : 1.2; game.car.M.head.emissiveIntensity = G.lamp ? 9 : 2.2;
-  G.debris.update(dt, game.world); G.chips.update(dt, game.world); camera(dt || 0.0001, menu); game.spray.update(dt);
+  G.debris.update(dt, game.world); G.chips.update(dt, game.world); if (!game.world.garage) G.bits.update(dt, game.world, game.player); camera(dt || 0.0001, menu); game.spray.update(dt);
   const fx2 = Math.sin(p.yaw), fz = Math.cos(p.yaw); /* the light sits higher than the lamps do: at bumper height the road would be lit so flat that it stays black */ game.spot.position.set(p.x + fx2 * 0.4, p.y + 3.4, p.z + fz * 0.4); game.spot.target.position.set(p.x + fx2 * 22, p.y - 0.4 + Math.sin(p.pitch) * 21, p.z + fz * 22); game.spot.intensity = G.lamp * 46;
   blobs();
   if (open) { G.city.sort(game.cam.position.x, game.cam.position.z); game.terrain.update(game.cam.position.x, game.cam.position.z, game.q.detail, warm ? 400 : 2); game.forest.update(game.cam.position.x, game.cam.position.z, warm); }

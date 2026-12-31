@@ -83,11 +83,14 @@ export function boxRing(ax, az, s, c, hl, hw, x, z, R) {
   if (!m) return false; P.x = px / m; P.z = pz / m; const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz) || 1; P.nx = dx / d; P.nz = dz / d; P.d = deep; return true;
 }
 
+// 0: panels that rub and hold, 1: metal tearing. Lasts while the two are still being pushed together, about a third of a second.
+function torn(a, b) { const k = Math.max(clamp((Math.hypot(a.vx - b.vx, a.vz - b.vz) - 8) / 25), Math.min(a.torn || 0, b.torn || 0) * 0.975); a.torn = b.torn = k; return k; }
+
 // ---- two cars. Both keep their own share of the crush: the same force folds the softer side further.
 export function carCar(a, b, dt = 1 / 120) {
   const X = a.x - b.x, Z = a.z - b.z, far = a.hl + a.hw + b.hl + b.hw; if (X * X + Z * Z > far * far * 0.7 || a.y > b.y + b.tall || b.y > a.y + a.tall) return 0;
   const as = Math.sin(a.yaw), ac = Math.cos(a.yaw), bs = Math.sin(b.yaw), bc = Math.cos(b.yaw); if (!boxBox(a.x, a.z, as, ac, a.hl, a.hw, b.x, b.z, bs, bc, b.hl, b.hw, a.vx - b.vx, a.vz - b.vz, dt)) return 0;
-  const sum = a.im + b.im, k = Math.min(Math.max(0, P.d - 0.005), 0.3) / sum, ka = k * a.im, kb = k * b.im, v = strike(a, b, 1, MU.car);
+  const sum = a.im + b.im, k = Math.min(Math.max(0, P.d - 0.005), 0.3) / sum, ka = k * a.im, kb = k * b.im, v = strike(a, b, 1, MU.car - 0.4 * torn(a, b)); /* bodies that rub hold on to each other; in a hard crash the metal tears, so a hit on the corner turns the cars */
   if (v) { const na = P.nx * as + P.nz * ac, nb = -(P.nx * bs + P.nz * bc), sa = CRUSH[zoneOf(na)], sb = CRUSH[zoneOf(nb)], E = Q.crush + Q.rub * 0.15, j = Q.jn; a.took && a.took(P.nx, P.nz, j, (E * sb) / (sa + sb), 0, as, ac); b.took && b.took(-P.nx, -P.nz, j, (E * sa) / (sa + sb), 0, bs, bc); }
   a.x += P.nx * ka; a.z += P.nz * ka; b.x -= P.nx * kb; b.z -= P.nz * kb; return v;
 }
@@ -98,7 +101,7 @@ export class Slab {
     const v = Math.hypot(this.vx, this.vz), f = 0.6 * 9.81 * dt, spin = (f * this.hl * 0.55) / ((this.hl * this.hl + this.hw * this.hw) / 3); if (v > f) { this.vx -= (this.vx / v) * f; this.vz -= (this.vz / v) * f; } else this.vx = this.vz = 0; this.r -= clamp(this.r, -spin, spin);
     this.tired = v < 0.05 && Math.abs(this.r) < 0.02 ? this.tired + dt : 0; if (this.tired > 0.3) this.awake = false; this.x += this.vx * dt; this.z += this.vz * dt; this.yaw += this.r * dt; this.moved = true;
     if ((this.x - this.gx) ** 2 + (this.z - this.gz) ** 2 > 9) { this.gx = this.x; this.gz = this.z; this.nc = w.near(this.x, this.z, this.hl + this.hw + 3.5, this.nl); } const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
-    for (let i = 0; i < this.nc; i++) { const t = this.nl[i]; let on = false; if (t === this) continue; if (t.type === 8) on = boxBox(this.x, this.z, s, c, this.hl, this.hw, t.x, t.z, 0, 1, t.hl, t.hw, this.vx, this.vz, dt); else if (t.type === 11) { if (carCar(this, t, dt) > 0) t.awake = true; continue; } else if (t.type < 10 && !t.b) on = boxRound(this.x, this.z, s, c, this.hl, this.hw, t.x, t.z, t.r, this.vx, this.vz, dt); if (on) { strike(this, null, 1, MU.wall); this.x += P.nx * P.d; this.z += P.nz * P.d; } }
+    for (let i = 0; i < this.nc; i++) { const t = this.nl[i]; let on = false; if (t === this) continue; if (t.type === 8) on = boxBox(this.x, this.z, s, c, this.hl, this.hw, t.x, t.z, 0, 1, t.hl, t.hw, this.vx, this.vz, dt); else if (t.type === 11) { if (carCar(this, t, dt) > 0) t.awake = true; continue; } else if (t.type < 10 && !t.b && !t.down) on = boxRound(this.x, this.z, s, c, this.hl, this.hw, t.x, t.z, t.r, this.vx, this.vz, dt); if (on) { strike(this, null, 1, MU.wall); this.x += P.nx * P.d; this.z += P.nz * P.d; } }
   }
   rest() { this.awake = this.moved = false; [this.x, this.z, this.yaw] = this.home; this.vx = this.vz = this.r = 0; this.gx = 1e9; }
 }

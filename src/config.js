@@ -17,7 +17,7 @@ export const EVENTS = {
   ice: { name: 'Frozen Lake GP', text: 'Two laps on bare ice. Brake early, slide long.', path: 'ice', laps: 2, alat: 2.7 },
   trial: { name: 'Time trial', text: 'The forest road, alone against the ghost of your best run.', path: 'forest', laps: 1, alat: 7.6, solo: true },
   ...Object.fromEntries(Object.entries(TRACKS).map(([k, t]) => [k, { name: t.name, text: t.text, path: 'track', track: k, laps: t.laps, alat: t.alat }])),
-  drift: { name: 'Ice drift', text: '90 seconds. Hold long slides to build a multiplier.', mode: 90 },
+  drift: { name: 'Drift', text: '90 seconds. Hold long slides and link them to build a multiplier. Hitting something loses the combo.', mode: 90 },
   demo: { name: 'Demolition arena', text: 'Eight armoured cars, one closed arena, three minutes. Drive through the glowing circles for a minigun, rockets or mines, then wreck the rest.', mode: 180, arena: true },
   chase: { name: 'Police chase', text: 'Escape the Frosthaven police for two minutes.', mode: 120 },
 };
@@ -26,7 +26,7 @@ export const MODES = {
   race: { name: 'Race', text: 'Five rivals, first to the line.', maps: ['city', 'loop', 'forest', 'ice', ...Object.keys(TRACKS)] },
   trial: { name: 'Time trial', text: 'Alone against the ghost of your best run.', maps: ['forest', 'loop', 'city', 'ice', ...Object.keys(TRACKS)] },
   free: { name: 'Free roam', text: 'The whole open world, no clock. Traffic shares the road.', maps: ['city', 'loop', 'forest', 'ice'] },
-  drift: { name: 'Ice drift', text: '90 seconds. Hold long slides to build a multiplier.', maps: ['ice'] },
+  drift: { name: 'Drift', text: '90 seconds. Hold long slides and link them to build a multiplier. Hitting something loses the combo.', maps: ['ice', 'city', 'loop', 'forest'] },
   chase: { name: 'Police chase', text: 'Escape the Frosthaven police for two minutes.', maps: ['city'] },
   demo: { name: 'Demolition', text: 'Eight armoured cars, three minutes. Drive through the glowing circles for a minigun, rockets or mines.', maps: ['arena'] },
 };

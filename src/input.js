@@ -1,7 +1,7 @@
 // Keyboard, gamepad and pause.
 import { $, G, ctl, game, keys } from './state.js';
 import { menuKey } from './menu.js';
-import { respawn } from './race.js';
+import { keepDents, respawn } from './race.js';
 import { flash } from './hud.js';
 import { TIMES } from './sky.js';
 import { setTime } from './main.js';
@@ -11,7 +11,7 @@ let turned = 0; // with both steering keys down the one pressed last counts, so 
 addEventListener('keydown', (e) => {
   if (e.repeat && !/Arrow|Space/.test(e.code)) return; keys[e.code] = true; if (/KeyA|ArrowLeft/.test(e.code)) turned = 1; else if (/KeyD|ArrowRight/.test(e.code)) turned = -1; if (/Arrow|Space/.test(e.code) && game.state !== 'menu') e.preventDefault();
   if (game.state === 'menu') { menuKey(e); return; }
-  if (e.code === 'KeyR') respawn(); if (e.code === 'KeyQ' && game.world.arena) game.demo.swap(); if (e.code === 'KeyF' && !game.world.arena) { game.car.repair(); flash('Repaired'); } if (e.code === 'KeyC') { game.camMode = (game.camMode + 1) % 3; G.snapCam = true; }
+  if (e.code === 'KeyR') respawn(); if (e.code === 'KeyQ' && game.world.arena) game.demo.swap(); if (e.code === 'KeyF' && !game.world.arena) { game.car.repair(); if (game.event === 'free') keepDents(true); flash('Repaired'); } if (e.code === 'KeyC') { game.camMode = (game.camMode + 1) % 3; G.snapCam = true; }
   if (e.code === 'KeyX') shift(1); if (e.code === 'KeyZ') shift(-1);
   if (e.code === 'KeyT') { const k = Object.keys(TIMES); setTime(k[(k.indexOf(game.time) + 1) % k.length]); flash(TIMES[game.time].name); }
   if (e.code === 'Escape' || e.code === 'KeyP') pause(game.state !== 'pause');

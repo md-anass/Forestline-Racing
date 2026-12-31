@@ -22,19 +22,24 @@ export function parkOutside() {
   swapWorld(game.openWorld); game.player.reset(...G.spot); G.snapCam = true;
 }
 export function parkInside() { const was = game.world.garage; swapWorld(game.garage.w, game.garage.floor); game.player.reset(game.garage.bayX(ORDER.indexOf(game.carI)), GZ, 0.5); if (!was) { G.snapCam = true; game.drag = 0; } G.dyn.full = true; }
+// Free roam remembers the dents of each car, also after the game is closed, until it is repaired
+export function keepDents(clean) { const id = CARS[game.carI].id, D = store.dents || (store.dents = {}); if (clean || !game.car.marks.length) delete D[id]; else D[id] = game.car.marks.slice(); save(); }
+const roaming = () => game.event === 'free' && (game.state === 'drive' || game.state === 'pause');
+addEventListener('pagehide', () => { if (game.car && roaming()) keepDents(); });
 export function toMenu() {
-  calm(); endMode(); if (G.lent) setTime(TIMES[store.time] ? store.time : 'dawn'); game.car.repair(); game.player.hits.length = 0; $('[data-panel=settings]').prepend($('#settings'));
+  if (roaming()) keepDents(); calm(); endMode(); if (G.lent) setTime(TIMES[store.time] ? store.time : 'dawn'); game.car.repair(); game.player.hits.length = 0; $('[data-panel=settings]').prepend($('#settings'));
   game.state = 'menu'; game.race = null; clearRivals(); G.brk.reset(); game.openWorld.extra = []; G.gates.count = 0; G.arch.visible = false; game.tracks.clear(); game.flow = false;
   $('#menu').hidden = false; $('#hud').hidden = true; $('#pause').hidden = true; $('#result').hidden = true; view('home');
 }
 // the first start of a race location builds it, which takes a moment: say so instead of freezing
 function building(k) { const t = (k === 'trial' ? EVENTS[game.mapK] : EVENTS[k]).track; if (!t || (G.track && G.track.w.track === t)) return false; $('#loadtext').textContent = `Building ${EVENTS[t].name}`; $('#loadbar').style.transform = 'scaleX(.5)'; $('#load').classList.remove('gone'); setTimeout(() => { try { trackWorld(t); startEvent(k); } finally { requestAnimationFrame(() => requestAnimationFrame(() => $('#load').classList.add('gone'))); } }, 60); return true; }
 export function startEvent(k) {
-  if (building(k)) return; calm();
+  if (building(k)) return; if (roaming()) keepDents(); calm();
   endMode(); G.brk.reset(); game.openWorld.extra = []; game.car.repair(); game.player.hits.length = 0; if (MAPS[k]) choose('race', k); else choose(k, game.mapK);
   game.event = k; const e = k === 'trial' ? { ...EVENTS[game.mapK], solo: true, laps: 1 } : EVENTS[k]; swapWorld(e.track ? trackWorld(e.track) : game.openWorld); if (e.track) { if (game.time !== game.world.T.time) setTime(game.world.T.time, true); } else if (G.lent) setTime(TIMES[store.time] ? store.time : 'dawn'); attachKit(game.car, k === 'demo' ? game.kit : null); clearRivals(); game.race = null; sound.start(); $('#menu').hidden = $('#pause').hidden = $('#result').hidden = true; $('#hud').hidden = false; $('#msg').textContent = ''; game.tracks.clear(); G.snapCam = true; document.activeElement && document.activeElement.blur();
   G.gates.count = 0; G.arch.visible = false; const o = {};
   if (k === 'free') {
+    const old = (store.dents || {})[CARS[game.carI].id]; if (old) game.car.replay(old);
     const p = game.world.paths.loop, cp = game.world.paths.city; const fp = game.world.paths[game.mapK]; fp.at(game.mapK === 'forest' ? 60 : 30, o); game.player.reset(o.x - Math.cos(o.yaw) * 3, o.z + Math.sin(o.yaw) * 3, o.yaw);
     const sed = CARS.filter((c) => c.sedan && !c.coupe), ns = sed.length; for (let i = 0; i < 6; i++) { const back = i % 2, d = new Driver(sed[i % ns], COLORS[(i * 3 + 2) % 8], p, (p.len * (0.72 + 0.03 + i * 0.045 + (i > 3 ? 0.3 : 0))) % p.len, -3, 0.6 + 0.05 * i, 4, { dir: back ? -1 : 1, top: 19 + i }); game.rivals.push(d); }
     for (let i = 0; i < 3; i++) { const d = new Driver(sed[(i + 1) % ns], COLORS[(i * 3 + 4) % 8], cp, cp.len * (0.12 + i * 0.3), -3, 0.8, 4, { top: 11 }); game.rivals.push(d); }
