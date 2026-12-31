@@ -5,6 +5,7 @@
   "main": "game.js",
   "scripts": {
     "build": "esbuild src/main.js --bundle --minify --format=iife --outfile=game.js",
+    "build:jolt": "esbuild src/jolt.js --bundle --minify --format=iife --external:node:module --outfile=jolt.js",
     "build:assets": "esbuild src/assets.js --bundle --format=iife --outfile=assets.js --loader:.jpg=dataurl --loader:.hdr=binary",
     "dev": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=5178",
     "test:serve": "esbuild src/main.js --bundle --format=iife --outfile=game.js --servedir=. --serve=127.0.0.1:5180",
@@ -22,6 +23,7 @@
     "test:cameras": "node tests/cameras.mjs",
     "test:interiors": "node tests/interiors.mjs",
     "test:vice": "node tests/vice.mjs",
+    "test:body": "node tests/body.mjs",
     "test:roads": "node tests/roads.mjs"
   },
   "keywords": [],
@@ -30,6 +32,7 @@
   "type": "commonjs",
   "dependencies": {
     "esbuild": "^0.24.0",
+    "jolt-physics": "1.1.2",
     "three": "^0.170.0"
   },
   "private": true

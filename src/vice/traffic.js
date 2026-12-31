@@ -3,9 +3,10 @@ import { Slab } from '../contact.js';
 import { clamp, rng } from '../noise.js';
 import { AV, ST, DX, DZ, light, NX, NZ } from './plan.js';
 
-export const KINDS = [ // what drives here. id: the car of the garage it is drawn from
-  { id: 'meridian', L: 4.95, W: 1.88, H: 1.45, m: 1720 }, { id: 'lindau', L: 4.39, W: 1.86, H: 1.44, m: 1570 }, { id: 'halden', L: 4.85, W: 1.92, H: 1.43, m: 1890 }, { id: 'dominion', L: 4.9, W: 1.93, H: 1.37, m: 1760 },
-];
+// What drives here: every car of the garage. Length, width, height, mass, and how often it is seen in plain streets and in the rich ones by the sea
+export const KINDS = `meridian 4.95 1.88 1.45 1720 10 3|lindau 4.39 1.86 1.44 1570 10 2|halden 4.85 1.92 1.43 1890 8 2|dominion 4.9 1.93 1.37 1760 6 3|varg 4.5 1.86 1.47 1520 6 1|brenner 4.96 1.94 1.44 1880 7 4|regent 5 1.9 1.43 1870 3 8|brennerc 4.79 1.9 1.39 1725 5 3|akari 4.38 1.87 1.29 1520 4 2|raiden 4.71 1.91 1.38 1760 4 2|ravager 5.02 1.99 1.44 2010 3 3|corsair 4.72 1.96 1.27 1720 .8 5|valken 4.6 1.98 1.27 1600 .8 4|nordwind 4.5 1.9 1.3 1640 .7 4|cup 4.57 1.96 1.27 1430 .3 1|kestrel 4.5 2 1.14 1480 .3 2|rossano 4.6 1.98 1.19 1500 .2 2|torrente 4.8 2.06 1.13 1690 .2 1.6|calder 4.63 2.03 1.23 1560 .2 1.6|saetta 4.52 2 1.16 1540 .2 1.6|ardent 4.6 1.95 1.19 1340 .2 .6|aurelion 4.56 2.05 1.21 1995 .1 1|njord 4.5 2.04 1.12 1560 .1 .8|volanta 4.7 1.97 1.18 1620 .1 1|eisen 4.76 2.02 1.15 1690 .1 .6`.split('|').map((l) => { const [id, ...v] = l.split(' '), [L, W, H, m, plain, rich] = v.map(Number); return { id, L, W, H, m, plain, rich }; });
+export const rich = (x, z) => clamp((x - 120) / 130) * 0.85 + clamp(1 - Math.hypot(x - 60, z + 100) / 120) * 0.5; // how expensive the street is, 0 to about 1
+export function kindAt(u, x, z) { const r = Math.min(1, rich(x, z)); let sum = 0, k = 0; for (const q of KINDS) sum += q.plain + (q.rich - q.plain) * r; u *= sum; for (; k < KINDS.length - 1; k++) { u -= KINDS[k].plain + (KINDS[k].rich - KINDS[k].plain) * r; if (u <= 0) break; } return k; }
 const PAINTS = 10, q1 = {}, q2 = {};
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const opposed = (a, b) => { // may two cars not be in the junction together?
@@ -19,7 +20,7 @@ export class Traffic {
   fill(f, first) {
     const L = this.w.net.lanes; for (let tries = first ? 220 : 6; tries-- && this.cars.length < this.max;) {
       const l = L[Math.floor(this.r() * L.length)], s = this.r() * l.len; l.at(s, q1); const X = q1.x - f.x, Z = q1.z - f.z, d = Math.hypot(X, Z); if (d < (first ? 16 : 55) || d > 210) continue; if (!first && d < 150 && (X * f.fx + Z * f.fz) / d > 0.25) continue;
-      if (this.cars.some((c) => Math.hypot(c.x - q1.x, c.z - q1.z) < 13) || (f.cars && f.cars.some((c) => Math.hypot(c.x - q1.x, c.z - q1.z) < 14))) continue; const k = Math.floor(this.r() * KINDS.length), c = { n: this.n++, k, paint: Math.floor(this.r() * PAINTS), taxi: this.r() < 0.16, p: l, s, v: 7, x: q1.x, z: q1.z, yaw: q1.yaw, off: 0, turn: 0, brake: 0, wait: 0, st: 'lane', roll: 0, calm: 0.85 + this.r() * 0.3, body: this.body(k, q1.x, q1.z, q1.yaw), next: null }; if (c.taxi) c.k = 0; this.choose(c); this.cars.push(c);
+      if (this.cars.some((c) => Math.hypot(c.x - q1.x, c.z - q1.z) < 13) || (f.cars && f.cars.some((c) => Math.hypot(c.x - q1.x, c.z - q1.z) < 14))) continue; const k = kindAt(this.r(), q1.x, q1.z), c = { n: this.n++, k, paint: Math.floor(this.r() * PAINTS), taxi: this.r() < 0.16, p: l, s, v: 7, x: q1.x, z: q1.z, yaw: q1.yaw, off: 0, turn: 0, brake: 0, wait: 0, st: 'lane', roll: 0, calm: 0.85 + this.r() * 0.3, body: this.body(k, q1.x, q1.z, q1.yaw), next: null }; if (c.taxi) c.k = 0; this.choose(c); this.cars.push(c);
     }
   }
   choose(c) { const E = this.w.net.exits(c.p); c.next = this.w.net.turn(c.p, E[Math.floor(this.r() * E.length)]); }
@@ -54,7 +55,7 @@ export class Traffic {
     for (const p of l) { const s = (c.x - p.x) * p.fx + (c.z - p.z) * p.fz; if (s < 1 || s > p.len - 6) continue; const e = (c.x - p.x) * p.fz - (c.z - p.z) * p.fx, d = Math.abs(e) + Math.abs(wrap(c.yaw - p.yaw)) * 2; if (d < bd) { bd = d; best = [p, s, e]; } } if (!best) { c.st = 'wreck'; return; } c.p = best[0]; c.s = best[1]; c.off = best[2]; c.turn = wrap(c.yaw - c.p.yaw); c.st = 'lane'; c.wait = 0; this.choose(c);
   }
   // parked cars near the player are real ones that can be pushed
-  kerbside(f) { const L = this.parked; for (let i = L.length - 1; i >= 0; i--) { const b = L[i]; if (Math.hypot(b.x - f.x, b.z - f.z) > 140) { L.splice(i, 1); b.on = false; b.body = null; } } if (this.t - (this.kt || -9) < 0.4) return; this.kt = this.t; for (const b of this.w.bays) if (!b.on && !b.gone && Math.hypot(b.x - f.x, b.z - f.z) < 120) { b.on = true; b.k = Math.floor(b.q * KINDS.length); b.paint = Math.floor(b.c * PAINTS); b.body = this.body(b.k, b.x, b.z, b.yaw); L.push(b); } }
+  kerbside(f) { const L = this.parked; for (let i = L.length - 1; i >= 0; i--) { const b = L[i]; if (Math.hypot(b.x - f.x, b.z - f.z) > 140) { L.splice(i, 1); b.on = false; b.body = null; } } if (this.t - (this.kt || -9) < 0.4) return; this.kt = this.t; for (const b of this.w.bays) if (!b.on && !b.gone && Math.hypot(b.x - f.x, b.z - f.z) < 120) { b.on = true; b.k = kindAt(b.q, b.x, b.z); b.paint = Math.floor(b.c * PAINTS); b.body = this.body(b.k, b.x, b.z, b.yaw); L.push(b); } }
 }
 const near = [];
 
