@@ -17,7 +17,9 @@
     "test:ai": "node tests/drivers.mjs",
     "test:tracks": "node tests/tracks.mjs",
     "test:parts": "node tests/parts.mjs",
-    "test:bodies": "node tests/bodies.mjs"
+    "test:bodies": "node tests/bodies.mjs",
+    "test:cameras": "node tests/cameras.mjs",
+    "test:interiors": "node tests/interiors.mjs"
   },
   "keywords": [],
   "author": "",

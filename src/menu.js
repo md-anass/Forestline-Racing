@@ -16,6 +16,8 @@ import { pause } from './input.js';
 import { U } from './shared.js';
 import { TH, TRACKS, TrackWorld } from './tracks.js';
 import { trackMap } from './trackview.js';
+import { nextView, opt, resetCam, setCam } from './camera.js';
+import { SETTINGS } from './views.js';
 
 export function choose(m, k) { game.modeK = m; const L = MODES[m].maps; game.mapK = L.includes(k) ? k : L[0]; game.event = m === 'race' ? game.mapK : m; store.mode = game.modeK; store.map = game.mapK; save(); if (game.state === 'menu') paintMenu(); }
 export function pickMap(k) { choose(MODES[game.modeK].maps.includes(k) ? game.modeK : k === 'arena' ? 'demo' : 'race', k); }
@@ -59,8 +61,17 @@ export function buildUI() {
   $('#gearbox').innerHTML = [['auto', 'Automatic'], ['manual', 'Manual']].map(([k, n]) => `<button data-gb="${k}" aria-pressed="${k === (store.gearbox === 'manual' ? 'manual' : 'auto')}">${n}</button>`).join(''); $$('[data-gb]').forEach((b) => { b.onclick = () => { store.gearbox = b.dataset.gb; save(); aids(); $$('[data-gb]').forEach((x) => x.setAttribute('aria-pressed', x === b)); }; });
   $('#level').innerHTML = Object.entries(LEVELS).map(([k, v]) => `<button data-lv="${k}" aria-pressed="${k === (LEVELS[store.level] ? store.level : 'normal')}">${v.name}</button>`).join(''); $$('[data-lv]').forEach((b) => { b.onclick = () => { store.level = b.dataset.lv; save(); $$('[data-lv]').forEach((x) => x.setAttribute('aria-pressed', x === b)); }; });
   $('#aids').innerHTML = [['abs', 'ABS'], ['tc', 'Traction control']].map(([k, n]) => `<label><input type="checkbox" data-aid="${k}"${store[k] !== false ? ' checked' : ''}>${n}</label>`).join(''); $$('[data-aid]').forEach((i) => { i.onchange = () => { store[i.dataset.aid] = i.checked; save(); aids(); }; });
-  const names = { reflections: 'Planar reflections', dynamic: 'Live car reflections', ripples: 'Water ripples', shadows: 'Soft shadows', sss: 'Subsurface scattering', normals: 'Normal maps', particles: 'Particles', ao: 'Ambient occlusion', vol: 'Volumetric light', blur: 'Motion blur', bloom: 'Bloom', glow: 'Lamp glow', grade: 'Colour grading', slowmo: 'Slow-motion jumps' };
+  camSetup(); const names = { reflections: 'Planar reflections', dynamic: 'Live car reflections', ripples: 'Water ripples', shadows: 'Soft shadows', sss: 'Subsurface scattering', normals: 'Normal maps', particles: 'Particles', ao: 'Ambient occlusion', vol: 'Volumetric light', blur: 'Motion blur', bloom: 'Bloom', glow: 'Lamp glow', grade: 'Colour grading', slowmo: 'Slow-motion jumps' };
   $('#fx').innerHTML = Object.entries(names).map(([k, n]) => `<label><input type="checkbox" data-fx="${k}" checked>${n}</label>`).join(''); $$('[data-fx]').forEach((i) => { i.onchange = () => setFx(i.dataset.fx, i.checked ? 1 : 0); });
   $('#resume').onclick = () => pause(false); $('#restart').onclick = () => startEvent(game.event); $('#quit').onclick = toMenu; $('#again').onclick = () => startEvent(game.event); $('#rmenu').onclick = toMenu; shopSetup(); showCar();
+}
+// Camera settings: sliders and switches, used at once and saved
+const CAMS = { slide: ['Drift response', pc], sense: ['Turning speed', pc], follow: ['Smoothness', pc], dist: ['Distance', pc], height: ['Height', pc], fov: ['Field of view', (v) => `${v > 0 ? '+' : ''}${v}°`], shake: ['Shake', pc] };
+function pc(v) { return `${Math.round(v * 100)}%`; }
+function camSetup() {
+  $('#camset').innerHTML = Object.entries(CAMS).map(([k, [n, f]]) => { const [, a, b, s] = SETTINGS[k]; return `<label for="cs-${k}">${n}</label><input id="cs-${k}" type="range" data-cam="${k}" min="${a}" max="${b}" step="${s}" value="${opt[k]}"><b>${f(opt[k])}</b>`; }).join('');
+  $$('[data-cam]').forEach((i) => { i.oninput = () => { const k = i.dataset.cam; setCam(k, +i.value); i.nextElementSibling.textContent = CAMS[k][1](opt[k]); $('#cs-slide').disabled = !opt.drift; }; }); $('#cs-slide').disabled = !opt.drift;
+  $('#camchk').innerHTML = [['drift', 'Follow drifts'], ['rush', 'Wider view at speed']].map(([k, n]) => `<label><input type="checkbox" data-camc="${k}"${opt[k] ? ' checked' : ''}>${n}</label>`).join(''); $$('[data-camc]').forEach((i) => { i.onchange = () => { setCam(i.dataset.camc, i.checked); $('#cs-slide').disabled = !opt.drift; }; });
+  $('#camreset').onclick = () => { resetCam(); camSetup(); }; $('#cam').onclick = (e) => { e.currentTarget.blur(); nextView(); };
 }
 export function setFx(k, v) { fx[k] = v; if (k in game.post.on) game.post.on[k] = v; if (k === 'reflections') { game.lakes.on = !!v; U.uRefl.value = v; game.lakes.dirty = true; } if (k === 'dynamic') G.dyn.on = !!v; if (k === 'glow') G.glow.on = !!v; if (k === 'ripples') G.rip.on = !!v; if (k === 'sss') U.uSSS.value = v; if (k === 'normals') U.uNrm.value = v; if (k === 'shadows') { game.sun.castShadow = !!v; } }

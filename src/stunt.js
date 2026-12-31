@@ -6,7 +6,7 @@ import { flash } from './hud.js';
 import { respawn } from './race.js';
 
 export const HARD = 10.5; // m/s straight into something (38 km/h) is where bodywork stops bending and starts coming off
-const T = { jump: null, wreck: null, safe: 0 }, o = {};
+const T = { jump: null, wreck: null, safe: 0 }, o = {}, was = new THREE.Quaternion();
 export const stunt = T;
 export function calm() { const c = game.car; if (T.wreck && c) c.repair(); T.jump = T.wreck = null; T.safe = 0; }
 
@@ -27,13 +27,13 @@ export function pace(dt) {
   const d = dt * lerp(1, 0.36, smooth(0.02, 0.13, k) * (1 - smooth(0.82, 0.96, k))); J.t += d; return d;
 }
 
-// Moves the camera that camera.js has just placed. Round the car once per jump, starting and ending behind it; for a wreck, on the road side of the car.
+// Moves the camera that camera.js has just placed, and turns it from what it was looking at to the car. Round the car once per jump, starting and ending behind it; for a wreck, on the road side of the car.
 export function stuntView(cam) {
   const p = game.player, J = T.jump, W = T.wreck; if (!J && !W) return false; let a, R, h, e, f;
   if (J) { const k = clamp(J.t / J.T), q = smooth(0.03, 0.95, k); e = smooth(0, 0.1, k) * (1 - smooth(0.9, 1, k)); a = p.yaw + Math.PI + J.side * Math.PI * 2 * q; R = 6.1 - 0.7 * Math.sin(Math.PI * q); h = 1.15 + 0.85 * Math.cos(Math.PI * 2 * q); f = 52; }
   else { e = smooth(0, 0.3, W.real); a = W.a + (W.real - 1.6) * 0.36 * W.side; R = 6.4 - 0.5 * W.real; h = 1.5 - 0.15 * W.real; f = 50; }
   tmp.set(p.x + Math.sin(a) * R, p.y + 0.45 + h, p.z + Math.cos(a) * R); const g = game.world.ground(tmp.x, tmp.z, o).h + 0.45; if (tmp.y < g) tmp.y = g; cam.position.lerp(tmp, e);
-  tmp2.set(p.x + Math.sin(p.yaw) * 4 * (1 - e), p.y + 0.95 - 0.35 * e, p.z + Math.cos(p.yaw) * 4 * (1 - e)); cam.up.set(0, 1, 0); cam.lookAt(tmp2); if (game.post) game.post.first = game.post.first || e < 0.02; return lerp(cam.fov, f, e);
+  was.copy(cam.quaternion); cam.up.set(0, 1, 0); cam.lookAt(tmp2.set(p.x, p.y + 0.6, p.z)); cam.quaternion.copy(was.slerp(cam.quaternion, e)); return lerp(cam.fov, f, e);
 }
 
 // Bits fly, glass bursts, the car sags on the corners that lost a wheel. h: [offset x, offset z, push x, push z, speed]

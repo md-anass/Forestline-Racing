@@ -180,6 +180,25 @@ function shade(c, held) {
     const W = []; for (const z of [c.wb / 2 + c.off, -c.wb / 2 + c.off]) for (const s of [1, -1]) W.push(plain(new THREE.CylinderGeometry(c.R * 0.95, c.R * 0.95, c.tw * 0.8, 16).rotateZ(Math.PI / 2).translate(s * (c.W / 2 - c.tw / 2 - 0.02), c.R, z).toNonIndexed())); return mergeGeometries([g, ...W]); }, held);
   const m = new THREE.Mesh(geo, unseen); m.castShadow = true; m.renderOrder = -1; return m;
 }
+const deckAt = (c, z) => { const d = c.deck; let i = 0; while (i < d.length - 2 && z < d[i + 1][0]) i++; const [a, b] = [d[i], d[i + 1]]; return a[1] + ((z - a[0]) / (b[0] - a[0])) * (b[1] - a[1]); };
+// The material of everything in the cabin (interior.js). Per vertex: roughness, metalness, pattern, light that reaches the spot. The patterns are drawn in metres.
+export function cabinMat(u) {
+  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), masked((s) => { Object.assign(s.uniforms, u);
+    s.vertexShader = 'attribute vec4 fin; varying vec4 vFin; varying vec3 vIP, vIN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFin = fin; vIP = position; vIN = normal;');
+    s.fragmentShader = `varying vec4 vFin; varying vec3 vIP, vIN; uniform float uGlow; uniform vec3 uAt; ${NOISE3}\n` + s.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        float pt = floor( vFin.z + .5 ), cr = vFin.x, cm = vFin.y; vec2 iq = abs( vIN.y ) > .65 ? vIP.xz : abs( vIN.x ) > abs( vIN.z ) ? vIP.zy : vIP.xy; float pw = length( fwidth( iq ) );
+        if( pt == 8. ){ vec2 d = vec2( iq.x + iq.y, iq.x - iq.y ) / .034, g = abs( fract( d ) - .5 ); float e = max( g.x, g.y ), t = min( .5 - g.x, .5 - g.y ); diffuseColor.rgb *= mix( .92, 1.12, smoothstep( .5, .1, e ) ) * ( 1. - .6 * smoothstep( .05, .0, t ) ); cr += .12 * smoothstep( .1, 0., t ); }
+        if( pt == 1. || pt == 6. ){ float n = dn( vIP * 420. ) * .6 + dn( vIP * 900. ) * .4; n = mix( n, .5, smoothstep( .0006, .003, pw ) ); diffuseColor.rgb *= .8 + .4 * n; cr += ( n - .5 ) * .25; if( pt == 6. ){ vec2 g = fract( iq / .006 ) - .5; diffuseColor.rgb *= 1. - .75 * smoothstep( .26, .16, length( g ) ) * smoothstep( .003, .001, pw ); } }
+        else if( pt == 2. ){ vec2 q = iq / .0045; float w = step( .5, fract( ( floor( q.x ) + floor( q.y ) ) * .25 ) ); w = mix( w, .5, smoothstep( .0018, .005, pw ) ); diffuseColor.rgb *= mix( .4, 1.8, w ); cr = mix( .42, .2, w ); }
+        else if( pt == 3. ){ diffuseColor.rgb *= .75 + .5 * dn( vIP * vec3( 160., 190., 160. ) ); }
+        else if( pt == 4. ){ float g = dn( vec3( vIP.x * 7., vIP.y * 130., vIP.z * 40. ) ) * .6 + dn( vec3( vIP.x * 22., vIP.y * 420., vIP.z * 90. ) ) * .4; diffuseColor.rgb *= .45 + 1.1 * g; }
+        else if( pt == 5. ){ diffuseColor.rgb *= .82 + .36 * mix( dn( vec3( vIP.x * 9., vIP.y * 900., vIP.z * 900. ) ), .5, smoothstep( .0008, .004, pw ) ); }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( cr, .03, 1. );').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = cm;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if( pt == 7. ){ totalEmissiveRadiance += diffuseColor.rgb * mix( .5, 1.6, uGlow ); } else { vec3 q = vIP - uAt; totalEmissiveRadiance += diffuseColor.rgb * uGlow * vFin.w * ( .035 + .11 * exp( - dot( q, q ) * 9. ) ); } // at night the instruments light their surroundings a little`)
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vFin.w * 1.9; reflectedLight.indirectSpecular *= vFin.w * mix( .8, 1.1, cm );'); }, true), 'cabin');
+}
 const PLAIN_SKIN = { finish: 0, tint: 0, livery: 0, ink: 0xe9edf0, num: 27, beam: 0 }, WHITE = new THREE.Color(0xffffff);
 // finish: metalness, roughness, clear coat, roughness of the coat
 const FIN = [[0.45, 0.42, 1, 0.03], [0, 0.5, 1, 0.03], [0.55, 0.36, 1, 0.03], [0.4, 0.46, 1, 0.36], [0.05, 0.8, 0, 0], [1, 0.07, 0, 0]];
@@ -187,11 +206,11 @@ const TINTS = [[1, 1, 1, 1], [0.5, 0.5, 0.52, 1], [0.2, 0.2, 0.21, 1], [0.03, 0.
 export const cars = new Set(); // every car model that is in use
 export function makeCar(c, color, { player = false, fancy = true, hi = false } = {}) {
   const held = new Set(), g = take(hi ? 'H' : 'B', gkOf(c), () => buildCar(c, hi ? 2 : 1), held), gw = take(hi ? 'V' : 'W', wkOf(c), () => ({ wheel: wheel(c, hi ? 2 : 1), caliper: caliper(c), far: wheel(c, 0) }), held), sk = c.skin || PLAIN_SKIN,
-    uni = { tPan: { value: take('M', sheet(c), () => panels(c), held) }, uInk: { value: new THREE.Color(sk.ink) }, uNum: { value: new THREE.Vector2() }, uPearl: { value: 0 }, uTint: { value: new THREE.Vector4(1, 1, 1, 1) } }, k = player ? 'P' : 'A', art = lampArt(), hl = c.L / 2;
+    uni = { tPan: { value: take('M', sheet(c), () => panels(c), held) }, uInk: { value: new THREE.Color(sk.ink) }, uNum: { value: new THREE.Vector2() }, uPearl: { value: 0 }, uTint: { value: new THREE.Vector4(1, 1, 1, 1) }, uSeat: { value: 0 }, uLine: { value: new THREE.Color(0x111214) } }, k = player ? 'P' : 'A', art = lampArt(), hl = c.L / 2;
   const fix = (m, key, ex, raw) => patch(m, masked((s) => { ex && ex(s); if (!raw) damaged(s, key === 'cglass' || key === 'chrome'); }, player), key + k);
   // Paint: colour coat that darkens towards the edges, flakes, panel gaps with a lit edge, road grime along the sills, shade under the body, clear coat on top
-  const coat = (s) => { s.uniforms.tPan = uni.tPan; s.uniforms.uInk = uni.uInk; s.uniforms.uNum = uni.uNum; s.uniforms.uPearl = uni.uPearl; s.uniforms.uDim = { value: new THREE.Vector4(c.L, c.W / 2, c.low, c.R) };
-    s.fragmentShader = 'uniform sampler2D tPan; uniform vec4 uDim; uniform vec3 uInk; uniform vec2 uNum; uniform float uPearl; float gGap, gSh;\n' + s.fragmentShader
+  const coat = (s) => { s.uniforms.uSeat = uni.uSeat; s.uniforms.uLine = uni.uLine; s.uniforms.uFront = { value: new THREE.Vector4(c.cabin[0], c.cabin[3], c.W * 0.4325, lerp(deckAt(c, c.cabin[2]), c.H, 0.5)) }; s.uniforms.tPan = uni.tPan; s.uniforms.uInk = uni.uInk; s.uniforms.uNum = uni.uNum; s.uniforms.uPearl = uni.uPearl; s.uniforms.uDim = { value: new THREE.Vector4(c.L, c.W / 2, c.low, c.R) };
+    s.fragmentShader = 'uniform float uSeat; uniform vec3 uLine; uniform vec4 uFront; uniform sampler2D tPan; uniform vec4 uDim; uniform vec3 uInk; uniform vec2 uNum; uniform float uPearl; float gGap, gSh;\n' + s.fragmentShader
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float nd = length( vViewPosition ); roughnessFactor *= 1. + .3 * smoothstep( 4.5, 1.2, nd ) * ( fract( sin( dot( floor( vOP * 480. ), vec3( 12.9, 78.2, 37.7 ) ) ) * 4375.5 ) - .5 );
         vec3 on = normalize( vON ); vec2 pa = vec2( vOP.z / uDim.x + .5, ( vOP.y - .1 ) * .384615 ), pb = vec2( pa.x, .5 + .5 * min( abs( vOP.x ) / uDim.y, .995 ) ); if( vOP.x > 0. && abs( pa.x - uNum.x ) < uNum.y ) pa.x = 2. * uNum.x - pa.x; /* the number reads the right way round on both doors */ vec4 pg = abs( on.y ) > .62 || abs( on.z ) > .85 ? textureGrad( tPan, pb, dFdx( pb ), dFdy( pb ) ) : textureGrad( tPan, pa, dFdx( pa ), dFdy( pa ) );
@@ -202,6 +221,13 @@ export function makeCar(c, color, { player = false, fancy = true, hi = false } =
         #ifdef USE_CLEARCOAT
           material.clearcoat *= ( 1. - grime * .9 ) * gGap;
         #endif`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        // seen from the driver's seat: the inside of roof and pillars is lined with cloth, and the deck that runs on under the windows makes room for the interior
+        if( uSeat > .5 && vOP.z < uFront.x - .02 && vOP.z > uFront.y && abs( vOP.x ) < uFront.z ){ if( vOP.y < uFront.w && abs( vON.y ) > .45 ) discard; material.diffuseColor = uLine * ( .8 + .4 * dn( vOP * vec3( 260., 260., 260. ) ) ) * .7; material.specularColor = vec3( .01 ); material.roughness = 1.; gSh = 1.;
+          #ifdef USE_CLEARCOAT
+            material.clearcoat = 0.;
+          #endif
+        }`)
       .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse *= gSh; reflectedLight.indirectSpecular *= gSh;
         #ifdef USE_CLEARCOAT
           clearcoatSpecularIndirect *= gSh;
@@ -255,5 +281,5 @@ export function makeCar(c, color, { player = false, fancy = true, hi = false } =
     far(on) { if (on === !!this.isFar) return; this.isFar = on; const l = take('L', gkOf(c), () => buildCar(c, 0), held); for (const m of panelsM) if (!m.userData.own) { if (l[m.userData.p]) m.geometry = on ? l[m.userData.p] : m.userData.src; } for (const w of wheels) w.userData.spin.children[0].geometry = on ? gw.far : gw.wheel; },
     // paint, finish, window tint, lettering and lamp colour change on the car as it stands
     dress(n) { const s = n.skin || PLAIN_SKIN, F = FIN[s.finish] || FIN[0], P = M.paint, was = P.clearcoat; self.spec = n; self.ride = n.ride || 0; if (n.paint !== undefined) P.color.set(n.paint); if (s.finish === 5) P.color.lerp(WHITE, 0.25); P.metalness = s.finish ? F[0] : metal * (fancy ? 1 : 0.7); P.roughness = fancy ? F[1] : F[1] * 0.5; if (fancy) { P.clearcoat = F[2]; P.clearcoatRoughness = F[3]; if ((was > 0) !== (F[2] > 0)) P.needsUpdate = true; } uni.uPearl.value = s.finish === 2 ? 0.8 : 0; uni.uInk.value.set(s.ink); uni.uTint.value.fromArray(TINTS[s.tint] || TINTS[0]); M.glass.color.setHex(s.tint === 3 ? 0x010101 : 0x050607); M.head.emissive.setHex((BEAM[s.beam] || BEAM[0])[1]); uni.uNum.value.set(...(s.livery === 3 ? numAt(n) : [0, 0])); const k = 'M' + sheet(n); if (!held.has(k)) uni.tPan.value = take('M', sheet(n), () => panels(n), held); },
-    repair() { this.dead = {}; this.flip = 0; this.sag = null; if (this.guts) { this.guts.removeFromParent(); this.guts = null; } for (const w of wheels) w.visible = true; body.position.y = this.ride; this.damage = this.worst = 0; this.loose.length = 0; this.gone.clear(); for (const k in this.zones) this.zones[k] = 0; for (const m of panelsM) if (m.userData.own) { m.geometry.dispose(); m.geometry = m.userData.src; m.userData.own = false; } }, dispose() { cars.delete(this); this.repair(); for (const m in M) M[m].dispose(); root.removeFromParent(); release(held); } }; if (c.skin) self.dress(c); body.position.y = self.ride; cars.add(self); return self;
+    repair() { this.dead = {}; this.flip = 0; this.sag = null; if (this.guts) { this.guts.removeFromParent(); this.guts = null; } for (const w of wheels) w.visible = true; body.position.y = this.ride; this.damage = this.worst = 0; this.loose.length = 0; this.gone.clear(); for (const k in this.zones) this.zones[k] = 0; for (const m of panelsM) if (m.userData.own) { m.geometry.dispose(); m.geometry = m.userData.src; m.userData.own = false; } }, dispose() { cars.delete(this); this.repair(); if (this.cabin) this.cabin.dispose(); for (const m in M) M[m].dispose(); root.removeFromParent(); release(held); } }; if (c.skin) self.dress(c); body.position.y = self.ride; cars.add(self); return self;
 }
